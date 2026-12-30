@@ -1,4 +1,4 @@
-import { splitAmount, step, TASK_VERB } from './amount';
+import { step, TASK_VERB } from './amount';
 import { merge, newId, type Item } from './merge';
 import { named, parse } from './parse';
 
@@ -14,7 +14,7 @@ function read(): List[] {
 		for (const list of lists) {
 			// Listor från före antalen fanns har dem kvar i texten.
 			for (const item of list.items) {
-				if (!item.heading && item.amount === undefined) Object.assign(item, splitAmount(item.text));
+				if (!item.heading && item.amount === undefined) Object.assign(item, named(item.text));
 			}
 		}
 		return lists;
