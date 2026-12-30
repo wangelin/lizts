@@ -1,0 +1,121 @@
+import { expect, test } from './phone';
+
+test('ett inklistrat sms blir en lista som går att bocka av', async ({ phone }) => {
+	await phone.paste('Hej! Kan du köpa mjölk, ägg, 1,5 kg potatis och bröd? Kram');
+	await phone.shows(['Mjölk', 'Ägg', '1,5 kg Potatis', 'Bröd']);
+	await phone.thing('Mjölk').click();
+	await phone.page.reload();
+	await phone.shows(['✓ Mjölk', 'Ägg', '1,5 kg Potatis', 'Bröd']);
+});
+
+test('text utan kommatecken delas upp och får emojis', async ({ phone }) => {
+	await phone.write('kan du köpa ägg mjölk och bröd');
+	await phone.shows(['Ägg', 'Mjölk', 'Bröd']);
+	await expect(phone.page.locator('.emoji')).toHaveText(['🥚', '🥛', '🍞']);
+	await phone.add('2 citroner röd lök batterier');
+	await phone.says('3 nya.');
+});
+
+test('klistra in direkt på startsidan', async ({ phone }) => {
+	await phone.pasteKey('Packlista\npass\nladdare');
+	await expect(phone.page.locator('h1')).toHaveText('Packlista');
+	await phone.shows(['Pass', 'Laddare']);
+});
+
+test('en annan lista slås ihop och antalen räknas upp', async ({ phone }) => {
+	await phone.write('mjölk\n6 ägg\npassionsfrukt 2\n500 g köttfärs\nbröd\nring mormor');
+	const before = ['Mjölk', '6 Ägg', '2 Passionsfrukt', '500 g Köttfärs', 'Bröd', 'Ring mormor'];
+	await phone.shows(before);
+	await phone.paste('Mammas lista:\n- 2 mjölk\n- ägg x6\n- 1 kg köttfärs\n- smör\n- 3 passionsfrukter');
+	await phone.says('1 ny, 4 fanns redan.');
+	await phone.shows(['3 Mjölk', '12 Ägg', '5 Passionsfrukter', '1,5 kg Köttfärs', 'Bröd', 'Ring mormor', 'Smör']);
+	await phone.button('Ångra').click();
+	await phone.shows(before);
+});
+
+test('en rubrik som klistras in blir en grupp, men inte listans namn', async ({ phone }) => {
+	await phone.write('Mat:\nmjölk\nbröd');
+	await phone.paste('Frukt: äpple, päron');
+	await phone.is('Mjölk Bröd FRUKT Äpple Päron');
+	await phone.paste('Handla:\nris');
+	await phone.paste('Mat:\nte');
+	await expect(phone.thing('Te')).toBeVisible();
+	expect((await phone.stored())[0].items.filter((item) => item.heading)).toHaveLength(1);
+});
+
+test('ändra antal, byta namn och ta bort', async ({ phone }) => {
+	await phone.write('2 mjölk\nägg\nbröd\nring mormor');
+	await phone.button('Öka Mjölk').click();
+	await phone.shows(['3 Mjölk', 'Ägg', 'Bröd', 'Ring mormor']);
+	await phone.button('Minska Mjölk').click();
+	await phone.button('Minska Mjölk').click();
+	await phone.shows(['Mjölk', 'Ägg', 'Bröd', 'Ring mormor']);
+	await expect(phone.button('Öka Ring mormor')).toHaveCount(0);
+	await phone.button('Ta bort Mjölk').click();
+	await phone.shows(['Ägg', 'Bröd', 'Ring mormor']);
+	await phone.button('Ångra').click();
+	await phone.button('Ändra').click();
+	await phone.page.locator('.sheet .edit').nth(2).fill('4 st frallor');
+	await phone.button('Klar').click();
+	await phone.add('frallor 2');
+	await phone.shows(['Mjölk', 'Ägg', '6 Frallor', 'Ring mormor']);
+});
+
+test('en lista med saker att komma ihåg har inga antal', async ({ phone }) => {
+	await phone.write('Glöm inte att ringa banken, boka tandläkare, förnya passet och gratta mamma');
+	await expect(phone.page.locator('h1')).toHaveText('Kom ihåg');
+	await phone.shows(['Ringa banken', 'Boka tandläkare', 'Förnya passet', 'Gratta mamma']);
+	await expect(phone.page.locator('[aria-label^="Öka"]')).toHaveCount(0);
+	await phone.button('Ändra').click();
+	await phone.button('Visa plus och minus').click();
+	await expect(phone.button('Dölj plus och minus')).toBeVisible();
+});
+
+test('markera alla och avmarkera alla går att ångra', async ({ phone }) => {
+	const checked = phone.page.locator('.sheet :checked');
+	await phone.write('mjölk\nägg\nbröd');
+	await phone.thing('Ägg').click();
+	await phone.button('Markera alla').click();
+	await expect(checked).toHaveCount(3);
+	await phone.says('Allt är avbockat.');
+	await phone.button('Ångra').click();
+	await expect(checked).toHaveCount(1);
+	await phone.button('Avmarkera alla').click();
+	await expect(checked).toHaveCount(0);
+});
+
+test('en raderad lista går att få tillbaka', async ({ phone }) => {
+	await phone.write('Packlista\npass\nladdare');
+	await phone.home();
+	const list = phone.page.locator('li .title', { hasText: 'Packlista' });
+	await phone.button('Radera Packlista').click();
+	await expect(list).toHaveCount(0);
+	await phone.button('Ångra').click();
+	await expect(list).toBeVisible();
+});
+
+test('skicka allt eller bara det som är kvar', async ({ phone }) => {
+	await phone.write('kan du köpa ägg mjölk och bröd');
+	await expect(phone.button('Skicka det som är kvar')).toHaveCount(0);
+	await phone.thing('Mjölk').click();
+	expect((await phone.send('Skicka det som är kvar')).text).toBe('Handla:\n- Ägg\n- Bröd');
+	const { text } = await phone.send('Skicka allt');
+	expect(text).toBe('Handla:\n- Ägg\n✓ Mjölk\n- Bröd');
+	await phone.write(text!);
+	await phone.shows(['Ägg', '✓ Mjölk', 'Bröd']);
+});
+
+test('allt får plats på en smal skärm', async ({ phone }) => {
+	await phone.page.setViewportSize({ width: 320, height: 640 });
+	await phone.fits();
+	await phone.write('en väldigt lång sak som garanterat måste brytas över flera rader\nFrukt:\n12 äpplen\npäron');
+	await phone.fits();
+	await phone.button('Ändra').click();
+	await phone.page.getByLabel('Välj Päron').click();
+	await phone.fits();
+});
+
+test('en okänd adress säger att listan inte finns', async ({ phone }) => {
+	await phone.open(`${phone.url}#/l/finnsinte`);
+	await expect(phone.page.getByText('Listan finns inte').first()).toBeVisible();
+});

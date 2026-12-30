@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/Icon.svelte';
+	import { backupFile, readBackup } from '#lib/backup.ts';
 	import { codeOf } from '#lib/code.ts';
 	import { linkIn } from '#lib/link.ts';
 	import { isUnsent, lists, progress, type List } from '#lib/lists.svelte.ts';
@@ -10,6 +11,7 @@
 
 	let text = $state('');
 	let hint = $state('');
+	let backupHint = $state('');
 
 	const canRead = typeof navigator.clipboard?.readText === 'function';
 
@@ -42,6 +44,41 @@
 		} catch {
 			hint = 'Webbläsaren gav inte tillgång till urklipp. Håll fingret i rutan och välj Klistra in.';
 		}
+	}
+
+	async function backup() {
+		const file = backupFile($state.snapshot(lists.all) as List[]);
+		backupHint = '';
+		// På mobil väljer man var filen ska sparas i delningsmenyn, på dator laddas den ner.
+		if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+			try {
+				await navigator.share({ files: [file] });
+				return;
+			} catch (error) {
+				if ((error as Error).name === 'AbortError') return;
+			}
+		}
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(file);
+		link.download = file.name;
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+		backupHint = `Sparad som ”${file.name}” bland dina hämtade filer.`;
+	}
+
+	async function restore(event: Event & { currentTarget: HTMLInputElement }) {
+		const input = event.currentTarget;
+		const file = input.files?.[0];
+		if (!file) return;
+		const found = readBackup(await file.text());
+		// Annars händer inget om man väljer samma fil igen.
+		input.value = '';
+		if (!found?.length) {
+			backupHint = 'Det där är ingen säkerhetskopia från Lizts.';
+			return;
+		}
+		lists.restore(found);
+		backupHint = found.length === 1 ? '1 lista är återställd.' : `${found.length} listor är återställda.`;
 	}
 
 	const dateOf = (list: List) =>
@@ -113,6 +150,17 @@
 		</ul>
 	</section>
 {/if}
+
+<footer>
+	{#if lists.all.length}
+		<button class="quiet" onclick={backup}>Säkerhetskopiera alla</button>
+	{/if}
+	<label class="quiet restore">
+		<input type="file" accept=".txt,text/plain" onchange={restore} />
+		Återställ från kopia
+	</label>
+	<p role="status">{backupHint}</p>
+</footer>
 
 <style>
 	h1 {
@@ -215,6 +263,41 @@
 		display: block;
 		color: var(--faded);
 		font-size: 0.9375rem;
+	}
+
+	footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1rem;
+		/* Texten i knapparna ska börja där listorna börjar. */
+		padding: 1rem calc(var(--edge) - 0.25rem) 0;
+	}
+
+	footer p {
+		flex: 1 0 100%;
+		padding: 0 0.25rem;
+		font-size: 1rem;
+	}
+
+	.restore {
+		display: inline-flex;
+		align-items: center;
+		margin: 0;
+		color: var(--pen);
+		cursor: pointer;
+	}
+
+	.restore:focus-within {
+		outline: 3px solid var(--pen);
+		outline-offset: 2px;
+	}
+
+	.restore input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
 	}
 
 	.count {

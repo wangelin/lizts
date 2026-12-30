@@ -6,8 +6,10 @@ export type Item = ParsedItem & {
 	done: boolean;
 	/** Ihopfälld, bara för rubriker och bara i den här telefonen. */
 	collapsed?: boolean;
-	/** När innehållet respektive bocken ändrades senast, se sync.ts. */
+	/** När texten, antalet och bocken ändrades senast, se sync.ts. */
 	at?: number;
+	/** Antal, enhet och nivå. Saknas den gäller samma tid som för texten. */
+	moreAt?: number;
 	doneAt?: number;
 };
 
@@ -71,32 +73,46 @@ function absorb(items: Item[], incoming: ParsedItem, section: string, counts: bo
 	return false;
 }
 
+// Säger inget om vad som står under, och är inte värt en egen grupp.
+const GENERIC =
+	/^(?:lista|(?:att )?(?:handla|köpa)|inköpslista|handlingslista|shoppinglista|inköp|shopping list)(?!\p{L})|\slistan?$/iu;
+
 /**
  * Lägger in saker i listan. Det som redan finns räknas upp i stället för att dubbleras.
  * Saker utan egen rubrik hamnar i gruppen `target`, eller före alla grupper. Utan `counts` tas
- * dubbletter bort utan att räknas, om inget antal står utskrivet. `name` är listans egen titel.
+ * dubbletter bort utan att räknas, om inget antal står utskrivet. `name` är titeln på listan
+ * som det läggs in i, och ska bara finnas om den redan är en lista.
  */
 export function merge(
 	items: Item[],
-	{ title, items: incoming }: Parsed,
-	{ target = [], counts = true, name = '' }: { target?: string[]; counts?: boolean; name?: string } = {}
+	{ title, guessed, items: incoming }: Parsed,
+	{ target = [], counts = true, name }: { target?: string[]; counts?: boolean; name?: string } = {}
 ) {
-	// Den andra listans titel behövs inte, om den inte är en grupp här eller det enda som skrevs.
+	// En titel som redan är en grupp här, eller som är det enda som skrevs, är en grupp.
 	const existing = new Set(sections(items));
 	const known = title && (incoming.length === 0 || existing.has(keyOf([title])));
-	const root = known ? [title] : target;
+	const isName = (text: string) => !!name && normalize(name) === normalize(text);
+	// "Frukt: äpple, päron" in i en lista utan gruppen Frukt ska ge den gruppen.
+	const fresh =
+		!!title && !known && !guessed && name !== undefined && !isName(title) && !GENERIC.test(title) && target.length < 2;
+	const root = known ? [title] : fresh ? [...target, title] : target;
 	const groups: { path: string[]; items: ParsedItem[] }[] = [{ path: root, items: [] }];
 
 	/** I en lista som heter Mat är "Mat > Grillkväll" gruppen Grillkväll, inte en grupp Mat i Mat. */
-	const isList = (text: string) =>
-		!existing.has(keyOf([text])) && [title, name].some((own) => own && normalize(own) === normalize(text));
+	function pathFor(text: string) {
+		if (existing.has(keyOf([text]))) return [text];
+		if (title && normalize(title) === normalize(text)) return root;
+		return isName(text) ? target : [text];
+	}
+
 	let parent = root.slice(0, 1);
 	for (const item of incoming) {
 		if (!item.heading) groups.at(-1)!.items.push(item);
 		else if (item.level) groups.push({ path: [...parent, item.text], items: [] });
 		else {
-			parent = isList(item.text) ? root.slice(0, 1) : [item.text];
-			groups.push({ path: isList(item.text) ? root : parent, items: [] });
+			const path = pathFor(item.text);
+			parent = path.slice(0, 1);
+			groups.push({ path, items: [] });
 		}
 	}
 
@@ -115,9 +131,12 @@ export function merge(
 	let merged = 0;
 	for (const { path, items: wanted } of groups) {
 		const section = keyOf(path);
-		if (wanted.length === 0) ensure(path);
+		const isFresh = fresh && path === root;
+		// Finns saken någon annanstans i listan räknas den upp där, i stället för i den nya gruppen.
+		const match = isFresh ? keyOf(target) : section;
+		if (wanted.length === 0 && !isFresh) ensure(path);
 		for (const item of wanted) {
-			if (absorb(items, item, section, counts)) {
+			if (absorb(items, item, match, counts)) {
 				merged++;
 				continue;
 			}

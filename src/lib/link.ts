@@ -5,7 +5,7 @@ import type { Synced } from './sync';
  * En länk innehåller hela listan, så ingen server behövs. Tiderna räknas från när listan skapades,
  * för att länken ska bli kort. 0 betyder att något inte ändrats.
  */
-type Row = [id: string, text: string, flags: number, at: number, doneAt: number, amount?: number, unit?: string];
+type Row = [id: string, text: string, flags: number, at: number, doneAt: number, amount?: number | null, unit?: string | null, moreAt?: number];
 type Packed = [2, string, string, number, number, number, [string, number][], ...Row[]];
 
 const DONE = 1;
@@ -37,6 +37,7 @@ export async function encode({ id, title, created, titleAt, orderAt, gone, items
 		const { amount, unit } = item;
 		const flags = (item.done ? DONE : 0) | (item.heading ? HEADING : 0) | (item.level ? SUBGROUP : 0);
 		const row = [item.id, item.text, flags, pack(item.at), pack(item.doneAt)] as const;
+		if (item.moreAt !== undefined) return [...row, amount ?? null, unit ?? null, pack(item.moreAt)];
 		if (amount === undefined) return [...row];
 		return unit ? [...row, amount, unit] : [...row, amount];
 	});
@@ -87,10 +88,11 @@ export async function decode(data: string): Promise<Synced | undefined> {
 
 		const [, id, title, base, titleAt, orderAt, removed, ...rows] = json as Packed;
 		const unpack = (time: number) => (check(time, 'number') ? time + check(base, 'number') : undefined);
-		const items = rows.map(([id, text, flags, at, doneAt, amount, unit]) => ({
+		const items = rows.map(([id, text, flags, at, doneAt, amount, unit, moreAt]) => ({
 			...toItem(check(id, 'string'), text, flags, amount, unit),
 			at: unpack(at),
-			doneAt: unpack(doneAt)
+			doneAt: unpack(doneAt),
+			...(moreAt !== undefined && { moreAt: unpack(moreAt) ?? 0 })
 		}));
 		if (new Set(items.map((item) => item.id)).size !== items.length) return;
 		return {

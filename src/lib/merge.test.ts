@@ -125,6 +125,26 @@ describe('slå ihop listor', () => {
 		merge(items, parse('Mat > Grillkväll:\n2 korvar\nMat:\nost'), { name: 'Mat' });
 		expect(show(items)).toEqual(['2 Mjölk', 'Ost', 'Grillkväll', '6 Korvar', 'Kom ihåg', 'Ring mormor']);
 	});
+	it('gör en ny grupp av rubriken överst, om den säger något', () => {
+		const into = (text: string, start = 'mjölk\nBad:\ntvål', name = 'Mat') => {
+			const { items } = mergeAll(start);
+			merge(items, parse(text), { name });
+			return items.map((item) => (item.level ? '> ' : '') + (item.heading ? `${item.text}:` : label(item))).join(' ');
+		};
+		expect(into('Frukt:\näpple\npäron')).toBe('Mjölk Bad: Tvål Frukt: Äpple Päron');
+		expect(into('Frukt: äpple, päron')).toBe('Mjölk Bad: Tvål Frukt: Äpple Päron');
+		expect(into('Packlista\npass\ntvål')).toBe('Mjölk Bad: 2 Tvål Packlista: Pass');
+		expect(into('Kom ihåg:\nring mormor')).toBe('Mjölk Bad: Tvål Kom ihåg: Ring mormor');
+		// Allmänna rubriker, gissade titlar och listans eget namn blir ingen grupp.
+		for (const text of ['Handla:\nost', 'Mammas lista:\nost', 'Lista 30 december:\nost', 'Mat:\nost', 'köp ost och mjölk']) {
+			expect(into(text)).toMatch(/^2? ?Mjölk Ost Bad: Tvål$/);
+		}
+		expect(into('Helgen:\nFrukt:\näpple')).toBe('Mjölk Bad: Tvål Frukt: Äpple');
+		// Inne i en grupp blir det en undergrupp.
+		const { items } = mergeAll('Resa:\nAnna:\npass');
+		merge(items, parse('Kläder:\nstrumpor'), { name: 'Resa', target: ['Anna'] });
+		expect(items.map((item) => (item.level ? '> ' : '') + item.text)).toEqual(['Anna', 'Pass', '> Kläder', 'Strumpor']);
+	});
 	it('lägger till i en vald grupp', () => {
 		const { items } = mergeAll('mjölk\nFrukt:\näpplen\nBad:\ntvål');
 		merge(items, parse('äpple\npäron'), { target: ['Frukt'] });

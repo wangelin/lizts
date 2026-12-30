@@ -1,4 +1,4 @@
-import { tidy } from './groups';
+import { blockOf, tidy } from './groups';
 import { normalize, sections, type Item } from './merge';
 
 /*
@@ -27,8 +27,12 @@ export type List = Synced & {
 
 const MONTH = 30 * 24 * 3600;
 
-const contentOf = ({ text, amount, unit, level }: Item) =>
-	JSON.stringify([text, amount ?? null, unit ?? null, level ?? 0]);
+const moreOf = ({ amount, unit, level }: Item) => JSON.stringify([amount ?? null, unit ?? null, level ?? 0]);
+const contentOf = (item: Item) => item.text + moreOf(item);
+
+const moreTime = (item: Item) => item.moreAt ?? item.at;
+/** När något av innehållet ändrades senast. */
+const timeOf = (item: Item) => Math.max(item.at ?? 0, item.moreAt ?? 0);
 
 /** Kort avtryck av det som syns, för att veta om två kopior är lika. */
 export function printOf({ title, items }: Pick<Synced, 'title' | 'items'>) {
@@ -54,20 +58,29 @@ export function stamp(before: Synced, list: List, now: number) {
 	for (const item of list.items) {
 		const previous = old.get(item.id);
 		if (!previous) {
-			item.at = after(item.at, list.gone?.[item.id]);
+			item.at = after(timeOf(item), list.gone?.[item.id]);
+			item.moreAt = undefined;
 			if (list.gone) delete list.gone[item.id];
 			continue;
 		}
-		if (contentOf(item) !== contentOf(previous)) item.at = after(previous.at);
-		else if (previous.at !== item.at) item.at = previous.at;
-		if (item.done !== previous.done) item.doneAt = after(previous.doneAt);
-		else if (previous.doneAt !== item.doneAt) item.doneAt = previous.doneAt;
+		// Namn och antal har varsin tid, så att en kan ändra namnet medan den andra ändrar antalet.
+		const times = {
+			at: item.text === previous.text ? previous.at : after(previous.at),
+			moreAt:
+				moreOf(item) !== moreOf(previous)
+					? after(moreTime(previous))
+					: item.text === previous.text
+						? previous.moreAt
+						: (moreTime(previous) ?? 0),
+			doneAt: item.done === previous.done ? previous.doneAt : after(previous.doneAt)
+		};
+		for (const key of ['at', 'moreAt', 'doneAt'] as const) if (item[key] !== times[key]) item[key] = times[key];
 	}
 
 	// Har ingen annan sett listan behövs inga spår av det som tagits bort.
 	if (list.sent === undefined) return;
 	for (const item of before.items) {
-		if (!kept.has(item.id)) (list.gone ??= {})[item.id] = after(item.at);
+		if (!kept.has(item.id)) (list.gone ??= {})[item.id] = after(timeOf(item));
 	}
 	for (const [id, time] of Object.entries(list.gone ?? {})) {
 		if (time < now - MONTH) delete list.gone![id];
@@ -81,9 +94,12 @@ const latest = <T>(a: T, b: T, time: (value: T) => number | undefined, content: 
 };
 
 function join(a: Item, b: Item): Item {
-	const content = latest(a, b, (item) => item.at, contentOf);
+	const { text, at } = latest(a, b, (item) => item.at, (item) => item.text);
+	const more = latest(a, b, moreTime, moreOf);
 	const { done, doneAt } = latest(a, b, (item) => item.doneAt, (item) => String(item.done));
-	return { ...content, done, doneAt };
+	const { amount, unit, level } = more;
+	const moreAt = moreTime(more) ?? 0;
+	return { ...a, text, at, amount, unit, level, moreAt: moreAt === (at ?? 0) ? undefined : moreAt, done, doneAt };
 }
 
 /** Lägger in `item` där den stod i `order`, efter närmaste grannen som finns kvar. */
@@ -100,32 +116,58 @@ function insert(items: Item[], item: Item, order: Item[]) {
 	items.splice(next < 0 ? items.length : next, 0, item);
 }
 
-/** Har båda skrivit upp samma sak på varsitt håll räcker det med en. */
-function dropTwins(items: Item[], mine: Set<string>, theirs: Set<string>, gone: Record<string, number>) {
-	const under = sections(items);
-	const lone = (item: Item, own: Set<string>, other: Set<string>) =>
-		own.has(item.id) && !other.has(item.id) && !item.heading && !item.done;
-	const dropped = new Set<string>();
-	items.forEach((a, i) => {
-		if (!lone(a, mine, theirs)) return;
-		const j = items.findIndex(
-			(b, k) =>
-				lone(b, theirs, mine) &&
-				!dropped.has(b.id) &&
-				under[i] === under[k] &&
-				a.unit === b.unit &&
-				normalize(a.text) === normalize(b.text)
-		);
-		if (j < 0) return;
-		const [keep, drop] = a.id < items[j].id ? [i, j] : [j, i];
-		const [kept, twin] = [items[keep], items[drop]];
-		const at = Math.max(kept.at ?? 0, twin.at ?? 0) + 1;
-		const more = (twin.amount ?? 1) > (kept.amount ?? 1) ? { amount: twin.amount } : {};
-		items[keep] = { ...kept, ...more, at };
-		gone[twin.id] = at;
-		dropped.add(twin.id);
-	});
-	return items.filter((item) => !dropped.has(item.id));
+/** Flyttar allt i gruppen `drop` till gruppen `keep` och tar bort rubriken. */
+function joinGroups(items: Item[], keep: Item, drop: Item) {
+	const [, ...moving] = blockOf(items, drop.id);
+	const firstSub = moving.findIndex((item) => item.heading);
+	const own = firstSub < 0 ? moving : moving.slice(0, firstSub);
+	const rest = items.filter((item) => item !== drop && !moving.includes(item));
+
+	const start = rest.indexOf(keep) + 1;
+	const next = rest.findIndex((item, i) => i >= start && item.heading);
+	const end = next < 0 ? rest.length : next;
+	const blockEnd = rest.indexOf(keep) + blockOf(rest, keep.id).length;
+	return [
+		...rest.slice(0, end),
+		...own,
+		...rest.slice(end, blockEnd),
+		...moving.slice(own.length),
+		...rest.slice(blockEnd)
+	];
+}
+
+/** Har båda skrivit upp samma sak eller gjort samma grupp på varsitt håll räcker det med en. */
+function joinTwins(items: Item[], mine: Set<string>, theirs: Set<string>, gone: Record<string, number>) {
+	/** 1 om bara jag har den, 2 om bara den andra har den, annars 0. */
+	const owner = ({ id }: Item) => (theirs.has(id) ? 0 : 1) + (mine.has(id) ? 0 : 2);
+	const isTwin = (a: Item, b: Item) =>
+		owner(a) + owner(b) === 3 &&
+		owner(a) !== 0 &&
+		owner(b) !== 0 &&
+		!a.heading === !b.heading &&
+		!a.done &&
+		!b.done &&
+		a.unit === b.unit &&
+		normalize(a.text) === normalize(b.text);
+
+	for (let i = 0; i < items.length; i++) {
+		const under = sections(items);
+		const j = items.findIndex((item, k) => k > i && under[k] === under[i] && isTwin(items[i], item));
+		if (j < 0) continue;
+		const [keep, drop] = items[i].id < items[j].id ? [items[i], items[j]] : [items[j], items[i]];
+		const at = Math.max(timeOf(keep), timeOf(drop)) + 1;
+		gone[drop.id] = at;
+		if (keep.heading) {
+			items = joinGroups(items, keep, drop);
+		} else {
+			const more = (drop.amount ?? 1) > (keep.amount ?? 1) ? { amount: drop.amount } : {};
+			const joined = { ...keep, ...more, at, moreAt: undefined };
+			items = items.filter((item) => item !== drop).map((item) => (item === keep ? joined : item));
+		}
+		// Listan har ändrats, så börja om. Varje varv blir den kortare.
+		i = -1;
+	}
+	return items;
 }
 
 /** Slår ihop två kopior av samma lista. Resultatet blir detsamma åt båda hållen. */
@@ -138,7 +180,7 @@ export function sync(mine: Synced, theirs: Synced): Synced {
 	for (const id of new Set([...a.keys(), ...b.keys()])) {
 		const [x, y] = [a.get(id), b.get(id)];
 		const item = x && y ? join(x, y) : (x ?? y)!;
-		if (id in gone && gone[id] >= (item.at ?? 0)) continue;
+		if (id in gone && gone[id] >= timeOf(item)) continue;
 		delete gone[id];
 		alive.set(id, item);
 	}
@@ -150,7 +192,7 @@ export function sync(mine: Synced, theirs: Synced): Synced {
 	let items = pick(base);
 	const placed = new Set(items.map((item) => item.id));
 	for (const item of pick(other)) if (!placed.has(item.id)) insert(items, item, other.items);
-	items = tidy(dropTwins(items, new Set(a.keys()), new Set(b.keys()), gone));
+	items = tidy(joinTwins(items, new Set(a.keys()), new Set(b.keys()), gone));
 
 	const named = latest(mine, theirs, (list) => list.titleAt, (list) => list.title);
 	const same = ids(items) === ids(base.items);

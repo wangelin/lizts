@@ -62,6 +62,7 @@ describe('löpande sms', () => {
 	it('plockar ut sakerna ur en fråga', () => {
 		expect(parse('Hej! Kan du köpa mjölk, ägg och bröd? Kram')).toEqual({
 			title: 'Handla',
+			guessed: true,
 			items: [{ text: 'Mjölk' }, { text: 'Ägg' }, { text: 'Bröd' }]
 		});
 		expect(texts('Hej gumman, kan du köpa mjölk och 1,5 kg potatis på vägen hem?')).toEqual([

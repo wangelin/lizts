@@ -97,6 +97,43 @@ group('skicka fram och tillbaka', () => {
 		expect(me.show()).toEqual(her.show());
 	});
 
+	it('behåller både nytt namn och nytt antal på samma sak', async () => {
+		const [me, her] = await couple('2 mjölk\nägg');
+		me.edit(() => (me.get('Mjölk').text = 'Havremjölk'));
+		her.edit(() => (her.get('Mjölk').amount = 5));
+		await me.send(her);
+		expect(her.show()).toEqual(['5 Havremjölk', 'Ägg']);
+		await her.send(me);
+		expect(me.show()).toEqual(['5 Havremjölk', 'Ägg']);
+		me.edit(() => (me.get('Havremjölk').amount = 1));
+		await me.send(her);
+		expect(her.show()).toEqual(['1 Havremjölk', 'Ägg']);
+	});
+
+	it('gör en grupp av två med samma namn', async () => {
+		const [me, her] = await couple('mjölk\nost');
+		me.add('Frukt:');
+		me.add('Frukt:\näpple\n2 päron\nFrukt > Bär:\nhallon');
+		her.add('Frukt:');
+		her.add('Frukt:\nbanan\npäron\nFrukt > Bär:\nblåbär\nBad:\ntvål');
+		await me.send(her);
+		await her.send(me);
+		expect(her.show()).toEqual(me.show());
+		const [frukt, bar, bad] = ['FRUKT', '>BÄR', 'BAD'].map((name) => me.show().indexOf(name));
+		expect(me.show()).toHaveLength(11);
+		expect(me.show().slice(frukt + 1, bar).sort()).toEqual(['2 Päron', 'Banan', 'Äpple'].sort());
+		expect(me.show().slice(bar + 1, bad < bar ? undefined : bad).sort()).toEqual(['Blåbär', 'Hallon']);
+	});
+
+	it('förstår tider från innan namn och antal skildes åt', () => {
+		const item = { id: 'a', text: 'Mjölk', done: false };
+		const list = { id: 'x', title: 'Mat', created: 0 };
+		const old = { ...list, items: [{ ...item, amount: 2, at: 5 }] };
+		const older = { ...list, items: [{ ...item, amount: 9, at: 3 }] };
+		expect(sync(old, older).items[0].amount).toBe(2);
+		expect(sync(older, old).items[0].amount).toBe(2);
+	});
+
 	it('tål gamla länkar och klockor som går fel', async () => {
 		const [me, her] = await couple('mjölk\nägg', 3600);
 		const old = await encode(her.list);
@@ -134,12 +171,13 @@ group('skicka fram och tillbaka', () => {
 				const phone = phones[random(2)];
 				const { items } = phone.list;
 				const one = items[random(items.length || 1)];
-				const action = random(6);
+				const action = random(7);
 				if (action === 0 || !one) phone.add(words[random(words.length)]);
 				else if (action === 1) phone.edit(() => (one.done = !one.done && !one.heading));
 				else if (action === 2) phone.edit((list) => (list.items = items.filter((item) => item !== one)));
 				else if (action === 3 && !one.heading) phone.edit(() => (one.amount = 2 + random(5)));
 				else if (action === 4) phone.edit((list) => list.items.push(list.items.splice(random(items.length), 1)[0]));
+				else if (action === 5) phone.edit(() => (one.text = one.heading ? ['Frukt', 'Bad', 'Kyl'][random(3)] : `Sak ${random(9)}`));
 				else await phone.send(phones[phone === phones[0] ? 1 : 0]);
 			}
 			await phones[0].send(phones[1]);

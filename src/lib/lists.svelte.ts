@@ -33,6 +33,7 @@ class Lists {
 	undo = $state<{ id: string; message: string; items?: Item[]; source?: string }>();
 	/** Sant om webbläsaren vägrar spara, t.ex. när lagringen är full eller avstängd. */
 	failed = $state(false);
+	private asked = false;
 	/** Listorna som de såg ut när de sparades senast, för att se vad som ändrats. */
 	private saved = this.copies();
 
@@ -54,6 +55,13 @@ class Lists {
 		return new Map(($state.snapshot(this.all) as List[]).map((list) => [list.id, list]));
 	}
 
+	/** Ber webbläsaren att inte rensa listorna av sig själv. Den får säga nej, och då finns kopian. */
+	private protect() {
+		if (this.asked || !this.all.length) return;
+		this.asked = true;
+		navigator.storage?.persist?.().catch(() => {});
+	}
+
 	private persist() {
 		const now = Math.floor(Date.now() / 1000);
 		for (const list of this.all) {
@@ -61,6 +69,7 @@ class Lists {
 			if (before) stamp(before, list, now);
 		}
 		this.saved = this.copies();
+		this.protect();
 		try {
 			localStorage.setItem(KEY, JSON.stringify(this.all));
 			this.failed = false;
@@ -120,6 +129,18 @@ class Lists {
 		this.save();
 		this.undo = { id, message };
 		return id;
+	}
+
+	/** Lägger tillbaka listor från en säkerhetskopia. Det som är nyare här behålls. */
+	restore(backup: List[]) {
+		for (const list of backup) {
+			const existing = this.find(list.id);
+			if (existing) Object.assign(existing, sync($state.snapshot(existing) as List, list));
+			else this.all.push(list);
+			this.saved.set(list.id, $state.snapshot(this.find(list.id)!) as List);
+		}
+		this.all.sort((a, b) => b.created - a.created);
+		this.save();
 	}
 
 	/** Gör listan redo att skickas som länk och ger det som ska in i den. */

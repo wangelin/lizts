@@ -2,7 +2,12 @@ import { splitAmount, TASK_VERB, type Counted } from './amount';
 import { mentionsGoods, splitLoose } from './loose';
 
 export type ParsedItem = Counted & { done?: boolean; heading?: boolean; /** Undergrupp. */ level?: 1 };
-export type Parsed = { title: string; items: ParsedItem[] };
+export type Parsed = {
+	title: string;
+	items: ParsedItem[];
+	/** Titeln stod inte i texten utan är gissad, t.ex. "Handla" för "köp mjölk och ägg". */
+	guessed?: boolean;
+};
 
 // "[14:22, 2026-03-12] Anna: mjölk", så som WhatsApp m.fl. kopierar meddelanden.
 const CHAT_PREFIX = /^\[[\d:.,/\-\s]+(?:[ap]m)?\]\s*[^:]{1,40}:\s*/i;
@@ -124,6 +129,7 @@ export function parse(input: string): Parsed {
 		.filter((line) => /[\p{L}\d\p{Extended_Pictographic}]/u.test(line));
 
 	let title = '';
+	let guessed = false;
 	const items: ParsedItem[] = [];
 
 	// En inledande hälsning räknas inte som början på listan.
@@ -166,7 +172,10 @@ export function parse(input: string): Parsed {
 			}
 
 			const { parts, title: guess } = splitSentence(sentence, alone);
-			if (guess && atStart()) title = guess;
+			if (guess && atStart()) {
+				title = guess;
+				guessed = true;
+			}
 			for (const part of parts) {
 				const clean = part.replace(/[,;.\s]+$/, '').trim();
 				if (clean) items.push({ text: clean });
@@ -178,5 +187,5 @@ export function parse(input: string): Parsed {
 	const wanted = items.filter((item) => item.heading || !isNoise(item.text));
 	const kept = wanted.some((item) => !item.heading) ? wanted : items;
 
-	return { title, items: kept.map((item) => (item.heading ? item : { ...item, ...named(item.text) })) };
+	return { title, ...(guessed && { guessed }), items: kept.map((item) => (item.heading ? item : { ...item, ...named(item.text) })) };
 }

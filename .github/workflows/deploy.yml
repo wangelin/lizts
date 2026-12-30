@@ -17,6 +17,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      BASE_PATH: /${{ github.event.repository.name }}
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -30,8 +32,9 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: npm run build
-        env:
-          BASE_PATH: /${{ github.event.repository.name }}
+      # Det som just byggdes testas i riktiga webbläsare innan det läggs ut.
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:e2e
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build
