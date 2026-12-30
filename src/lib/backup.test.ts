@@ -21,7 +21,7 @@ const list: List = {
 
 it('sparar och läser tillbaka allt', async () => {
 	const file = backupFile([list], new Date(2026, 11, 30));
-	expect(file.name).toBe('lizts 2026-12-30.txt');
+	expect(file.name).toBe('lizts-2026-12-30.txt');
 	expect(readBackup(await file.text())).toEqual([list]);
 });
 

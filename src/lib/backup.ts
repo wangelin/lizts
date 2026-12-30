@@ -3,7 +3,7 @@ import type { List } from './sync';
 
 /** Filen läggs upp som vanlig text, eftersom delningsmenyn på Android inte tar emot JSON. */
 export function backupFile(lists: List[], now = new Date()) {
-	const name = `lizts ${now.toLocaleDateString('sv-SE')}.txt`;
+	const name = `lizts-${now.toLocaleDateString('sv-SE')}.txt`;
 	return new File([JSON.stringify({ app: 'lizts', version: 1, lists })], name, { type: 'text/plain' });
 }
 

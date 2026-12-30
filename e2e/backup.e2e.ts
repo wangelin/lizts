@@ -19,7 +19,7 @@ test('alla listor går att få tillbaka på en tom telefon', async ({ phone, oth
 	await phone.write('Mat:\n2 mjölk\nFrukt:\näpple');
 	await phone.thing('Äpple').click();
 	const file = await backup(phone);
-	expect(file.name).toMatch(/^lizts \d{4}-\d\d-\d\d\.txt$/);
+	expect(file.name).toMatch(/^lizts-\d{4}-\d\d-\d\d\.txt$/);
 
 	const empty = await otherPhone();
 	await expect(empty.button('Säkerhetskopiera alla')).toHaveCount(0);
