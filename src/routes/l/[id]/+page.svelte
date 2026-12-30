@@ -10,6 +10,7 @@
 	import { emojiFor } from '#lib/emoji.ts';
 	import { allItems, groupsOf, type Group } from '#lib/groups.ts';
 	import Icon from '#lib/Icon.svelte';
+	import { pastedText } from '#lib/clipboard.ts';
 	import { codeOf } from '#lib/code.ts';
 	import { encode } from '#lib/link.ts';
 	import { countsItems, isUnsent, lists, progress, type List } from '#lib/lists.svelte.ts';
@@ -56,8 +57,8 @@
 	function onpaste(event: ClipboardEvent) {
 		const field = event.target instanceof HTMLInputElement && event.target.type !== 'checkbox';
 		if (!list || field) return;
-		const pasted = event.clipboardData?.getData('text/plain') ?? '';
-		if (openLink(pasted) || lists.add(list, pasted)) event.preventDefault();
+		const pasted = pastedText(event);
+		if (openLink(pasted, (message) => (hint = message)) || lists.add(list, pasted)) event.preventDefault();
 	}
 
 	function toggleEditing() {
@@ -97,7 +98,8 @@
 			const linked = what === 'link' ? lists.forLink(list) : undefined;
 			const data: ShareData = linked
 				? {
-						text: `${list.title} (${codeOf(list.id)})`,
+						// Bara länken skickas. Med text bredvid är det lätt att kopiera texten och missa länken.
+						title: `${list.title} (${codeOf(list.id)})`,
 						url: `${location.origin}${location.pathname}#/d/${await encode(linked)}`
 					}
 				: { text: asText(list, what === 'left' ? 'left' : 'all') };

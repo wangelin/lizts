@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { canRead, pastedText, readClipboard } from './clipboard';
 	import { lists, type List } from './lists.svelte.ts';
 	import type { Item } from './merge';
 	import { openLink } from './open-link';
@@ -17,7 +18,7 @@
 
 	let text = $state('');
 	const where = $derived(group ? `Lägg till i ${group.text}` : 'Lägg till');
-	const canRead = typeof navigator.clipboard?.readText === 'function';
+	const say = (message: string) => (hint = message);
 
 	// Fältet i en grupp öppnas med plusknappen, och då ska det gå att skriva direkt.
 	function focusInGroup(input: HTMLInputElement) {
@@ -28,13 +29,13 @@
 		event.preventDefault();
 		hint = '';
 		if (text.trim()) {
-			if (openLink(text) || lists.add(list, text, group)) text = '';
+			if (openLink(text, say) || lists.add(list, text, group)) text = '';
 			return;
 		}
 		if (!canRead) return;
 		try {
-			const pasted = await navigator.clipboard.readText();
-			if (!openLink(pasted) && !lists.add(list, pasted, group)) {
+			const pasted = await readClipboard();
+			if (!openLink(pasted, say) && !lists.add(list, pasted, group)) {
 				hint = 'Det finns ingen text att klistra in. Kopiera listan först.';
 			}
 		} catch {
@@ -44,8 +45,8 @@
 
 	// Ett enradsfält slår ihop raderna, så flera rader läggs till direkt i stället.
 	function onpaste(event: ClipboardEvent) {
-		const pasted = event.clipboardData?.getData('text/plain') ?? '';
-		if (openLink(pasted)) return event.preventDefault();
+		const pasted = pastedText(event);
+		if (openLink(pasted, say)) return event.preventDefault();
 		if (text.trim() || !pasted.trim().includes('\n')) return;
 		if (lists.add(list, pasted, group)) event.preventDefault();
 	}

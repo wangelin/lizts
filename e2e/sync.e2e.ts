@@ -71,11 +71,34 @@ test('ett helt meddelande med länk går att klistra in', async ({ phone: me, ot
 	const her = await share(me, otherPhone, 'Mat:\nmjölk\nbröd');
 	await me.add('ost');
 	const { text, url } = await me.send('Skicka ändringarna');
+	expect(text).toBeUndefined();
 	await her.home();
-	await her.paste(`${text} ${url}`);
+	await her.paste(`Titta här: ${url}`);
 	await her.says('Uppdaterad: 1 ny.');
-	await her.paste(`${text} ${url}`);
+	await her.paste(`Titta här: ${url}`);
 	await her.says('Inget nytt i länken.');
+});
+
+test('en kopierad länk hittas även när den ligger bredvid texten', async ({ phone: me, otherPhone }) => {
+	await me.write('Handla:\nmjölk\nbröd');
+	const { url } = await me.send('Skicka som länk');
+	for (const text of [undefined, 'Handla (witty-zebra-teal)']) {
+		const her = await otherPhone();
+		await her.copyLink(url!, text);
+		await her.button('Klistra in').click();
+		await her.shows(['Mjölk', 'Bröd']);
+	}
+});
+
+test('bara namnet på en delad lista blir en förklaring och ingen lista', async ({ phone }) => {
+	const explains = () => expect(phone.page.getByText('Bara listans namn kom med')).toBeVisible();
+	await phone.paste('Handla (witty-zebra-teal)');
+	await explains();
+	expect(await phone.stored()).toHaveLength(0);
+	await phone.write('mjölk');
+	await phone.paste('Handla (witty-zebra-teal)');
+	await explains();
+	await phone.shows(['Mjölk']);
 });
 
 test('listan i länken når aldrig servern, och en trasig länk förklaras', async ({ phone: me, otherPhone, server }) => {

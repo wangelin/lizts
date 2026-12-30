@@ -21,3 +21,9 @@ export function codeOf(id: string) {
 	};
 	return [pick(MOODS), pick(CREATURES), pick(COLORS)].join('-');
 }
+
+/** Är det här bara namnet på en delad lista, som "Handla (happy-otter-blue)"? Så såg texten bredvid länken ut. */
+export function isOnlyName(text: string) {
+	const [, mood, creature, color] = text.trim().match(/^[^\n]*\((\w+)-(\w+)-(\w+)\)$/) ?? [];
+	return MOODS.includes(mood) && CREATURES.includes(creature) && COLORS.includes(color);
+}

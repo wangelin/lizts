@@ -6,6 +6,7 @@
 	import Advanced from '#lib/Advanced.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import { backupFile, readBackup } from '#lib/backup.ts';
+	import { canRead, pastedText, readClipboard } from '#lib/clipboard.ts';
 	import { codeOf } from '#lib/code.ts';
 	import { linkIn } from '#lib/link.ts';
 	import { isUnsent, lists, progress, type List } from '#lib/lists.svelte.ts';
@@ -15,10 +16,8 @@
 	let hint = $state('');
 	let backupHint = $state('');
 
-	const canRead = typeof navigator.clipboard?.readText === 'function';
-
 	function open(source: string) {
-		if (openLink(source)) return true;
+		if (openLink(source, (message) => (hint = message))) return true;
 		const id = lists.create(source);
 		if (!id) return false;
 		lists.removed = undefined;
@@ -29,7 +28,7 @@
 	// Klistrar man in i en tom ruta, eller var som helst på sidan, blir det en lista direkt.
 	function onpaste(event: ClipboardEvent) {
 		if (text.trim()) return;
-		if (open(event.clipboardData?.getData('text/plain') ?? '')) event.preventDefault();
+		if (open(pastedText(event))) event.preventDefault();
 	}
 
 	async function onsubmit(event: SubmitEvent) {
@@ -40,7 +39,7 @@
 			return;
 		}
 		try {
-			if (!open(await navigator.clipboard.readText())) {
+			if (!open(await readClipboard())) {
 				hint = 'Det finns ingen text att klistra in. Kopiera smset först.';
 			}
 		} catch {

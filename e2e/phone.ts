@@ -40,6 +40,17 @@ export class Phone {
 
 	copy = (text: string) => this.page.evaluate((text) => navigator.clipboard.writeText(text), text);
 
+	/** Som när en länk kopieras i Meddelanden: adressen ligger för sig, utan vanlig text. */
+	copyLink = (url: string, text?: string) =>
+		this.page.evaluate(
+			([url, text]) => {
+				const item = (type: string, value: string) => ({ types: [type], getType: async () => new Blob([value]) });
+				const items = [...(text ? [item('text/plain', text)] : []), item('text/uri-list', url!)];
+				Object.assign(navigator.clipboard, { read: async () => items, readText: async () => text ?? '' });
+			},
+			[url, text]
+		);
+
 	async paste(text: string) {
 		await this.copy(text);
 		await this.button('Klistra in').click();
