@@ -122,15 +122,6 @@ a {
 	stroke-linecap: round;
 }
 
-.undo {
-	min-height: 3.25rem;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 1rem;
-	padding-block: 0.25rem;
-}
-
 .notice {
 	margin: 0 var(--edge) 1rem;
 	padding: 0.75rem 1rem;

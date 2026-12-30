@@ -13,6 +13,7 @@
 	import { encode } from '#lib/link.ts';
 	import { countsItems, isUnsent, lists, progress, type List } from '#lib/lists.svelte.ts';
 	import type { Item } from '#lib/merge.ts';
+	import Notice from '#lib/Notice.svelte';
 	import { openLink } from '#lib/open-link.ts';
 	import type { PageProps } from './$types';
 
@@ -269,14 +270,17 @@
 		{#if selected.length}
 			<!-- Raden för de valda ligger på samma plats. -->
 		{:else if lists.undo?.id === list.id}
-			<p class="notice undo">
-				<span>{lists.undo.message}</span>
-				{#if lists.undo.items}
-					<button class="quiet" onclick={() => lists.undoChange()}>Ångra</button>
-				{/if}
-			</p>
+			<!-- Ett nytt meddelande får hela sin tid, även om det förra fortfarande syns. -->
+			{#key lists.undo}
+				<Notice
+					message={lists.undo.message}
+					onundo={lists.undo.items && (() => lists.undoChange())}
+					onclose={() => (lists.undo = undefined)}
+					seconds={10}
+				/>
+			{/key}
 		{:else if hint}
-			<p class="notice">{hint}</p>
+			<Notice message={hint} onclose={() => (hint = '')} />
 		{/if}
 	</div>
 

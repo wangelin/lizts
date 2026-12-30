@@ -116,6 +116,24 @@ test('det avbockade går att dölja, och det gäller även nästa lista', async 
 	await phone.shows(['Ris']);
 });
 
+test('ångra-rutan går att stänga och försvinner annars av sig själv', async ({ phone }) => {
+	const undo = phone.button('Ångra');
+	await phone.write('mjölk\nägg\nbröd');
+	await phone.button('Ta bort Mjölk').click();
+	await expect(undo).toBeVisible();
+	await phone.button('Stäng meddelandet').click();
+	await expect(undo).toHaveCount(0);
+	await phone.shows(['Ägg', 'Bröd']);
+	await phone.button('Ta bort Ägg').click();
+	await expect(undo).toBeVisible();
+	await expect(undo).toHaveCount(0, { timeout: 13_000 });
+	await phone.home();
+	await phone.page.getByRole('button', { name: /^Radera / }).click();
+	await expect(undo).toBeVisible();
+	await phone.button('Stäng meddelandet').click();
+	await expect(undo).toHaveCount(0);
+});
+
 test('en raderad lista går att få tillbaka', async ({ phone }) => {
 	await phone.write('Packlista\npass\nladdare');
 	await phone.home();

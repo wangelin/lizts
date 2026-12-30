@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/Icon.svelte';
+	import Notice from '#lib/Notice.svelte';
 	import { backupFile, readBackup } from '#lib/backup.ts';
 	import { codeOf } from '#lib/code.ts';
 	import { linkIn } from '#lib/link.ts';
@@ -117,12 +118,15 @@
 	<p class="hint" role="status">{hint}</p>
 </form>
 
-{#if lists.removed}
-	<p class="notice undo" role="status">
-		<span>”{lists.removed.list.title}” är raderad.</span>
-		<button class="quiet" onclick={() => lists.undoRemove()}>Ångra</button>
-	</p>
-{/if}
+<div role="status">
+	{#if lists.removed}
+		<Notice
+			message="”{lists.removed.list.title}” är raderad."
+			onundo={() => lists.undoRemove()}
+			onclose={() => (lists.removed = undefined)}
+		/>
+	{/if}
+</div>
 
 {#if lists.all.length}
 	<section>
