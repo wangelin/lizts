@@ -35,6 +35,9 @@ export class Phone {
 		await expect(this.page.locator('.sheet li').first()).toBeVisible();
 	}
 
+	/** Fäller ut det som sällan behövs. */
+	advanced = () => this.page.getByText('Avancerat', { exact: true }).click();
+
 	copy = (text: string) => this.page.evaluate((text) => navigator.clipboard.writeText(text), text);
 
 	async paste(text: string) {

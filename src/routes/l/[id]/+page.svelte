@@ -3,6 +3,7 @@
 	import { slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import Advanced from '#lib/Advanced.svelte';
 	import AddForm from '#lib/AddForm.svelte';
 	import { amountLabel, isThing, label, step } from '#lib/amount.ts';
 	import EditSheet from '#lib/EditSheet.svelte';
@@ -301,19 +302,19 @@
 		{/if}
 		<button class="quiet" onclick={() => addGroup(list)}>Ny grupp</button>
 		{#if editing}
-			<button class="quiet" onclick={() => lists.toggleCounts(list)}>
-				{counts ? 'Dölj plus och minus' : 'Visa plus och minus'}
-			</button>
 			<button class="quiet" onclick={() => removeList(list)}>Radera listan</button>
 		{/if}
 	</footer>
 
-	{#if list.source}
-		<details>
-			<summary>Visa texten du klistrade in</summary>
-			<p>{list.source}</p>
-		</details>
-	{/if}
+	<Advanced>
+		<button class="quiet" onclick={() => lists.toggleCounts(list)}>
+			{counts ? 'Dölj plus och minus' : 'Visa plus och minus'}
+		</button>
+		{#if list.source}
+			<h2 class="source">Texten du klistrade in</h2>
+			<p class="source">{list.source}</p>
+		{/if}
+	</Advanced>
 {:else}
 	<header>
 		<h1 class="title">Listan finns inte</h1>
@@ -551,21 +552,15 @@
 		color: var(--faded);
 	}
 
-	details {
-		padding: 0 var(--edge);
-		color: var(--faded);
-		font-size: 1rem;
-	}
-
-	summary {
-		padding: 0.625rem 0.25rem;
-		cursor: pointer;
-	}
-
-	details p {
+	.source {
 		padding: 0.25rem;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+
+	h2.source {
+		padding-top: 0.75rem;
+		font-weight: 550;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

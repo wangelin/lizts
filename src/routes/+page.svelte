@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/Icon.svelte';
+	import Advanced from '#lib/Advanced.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import { backupFile, readBackup } from '#lib/backup.ts';
 	import { codeOf } from '#lib/code.ts';
@@ -155,16 +156,18 @@
 	</section>
 {/if}
 
-<footer>
-	{#if lists.all.length}
-		<button class="quiet" onclick={backup}>Säkerhetskopiera alla</button>
-	{/if}
-	<label class="quiet restore">
-		<input type="file" accept=".txt,text/plain" onchange={restore} />
-		Återställ från kopia
-	</label>
+<Advanced>
+	<div class="backup">
+		{#if lists.all.length}
+			<button class="quiet" onclick={backup}>Säkerhetskopiera alla</button>
+		{/if}
+		<label class="quiet restore">
+			<input type="file" accept=".txt,text/plain" onchange={restore} />
+			Återställ från kopia
+		</label>
+	</div>
 	<p role="status">{backupHint}</p>
-</footer>
+</Advanced>
 
 <style>
 	h1 {
@@ -269,19 +272,15 @@
 		font-size: 0.9375rem;
 	}
 
-	footer {
+	.backup {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0 1rem;
-		/* Texten i knapparna ska börja där listorna börjar. */
-		padding: 1rem calc(var(--edge) - 0.25rem) 0;
 	}
 
-	footer p {
-		flex: 1 0 100%;
+	.backup + p {
 		padding: 0 0.25rem;
-		font-size: 1rem;
 	}
 
 	.restore {

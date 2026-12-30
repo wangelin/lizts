@@ -66,7 +66,8 @@ test('en lista med saker att komma ihåg har inga antal', async ({ phone }) => {
 	await expect(phone.page.locator('h1')).toHaveText('Kom ihåg');
 	await phone.shows(['Ringa banken', 'Boka tandläkare', 'Förnya passet', 'Gratta mamma']);
 	await expect(phone.page.locator('[aria-label^="Öka"]')).toHaveCount(0);
-	await phone.button('Ändra').click();
+	await expect(phone.button('Visa plus och minus')).toBeHidden();
+	await phone.advanced();
 	await phone.button('Visa plus och minus').click();
 	await expect(phone.button('Dölj plus och minus')).toBeVisible();
 });
