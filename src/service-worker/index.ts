@@ -35,16 +35,32 @@ self.addEventListener('activate', (event) => {
 	);
 });
 
+/** Senaste versionen av sidan om nätet svarar snabbt, annars den sparade. */
+async function page() {
+	const cached = await caches.open(CACHE).then((cache) => cache.match(scope));
+	if (cached && !self.navigator.onLine) return cached;
+	// Bara adressen till appen hämtas. Text som delats hit kommer in som ?text=... och ska aldrig
+	// lämna telefonen.
+	const fresh = fetch(scope, { cache: 'no-cache' }).then((response) =>
+		response.ok || !cached ? response : cached
+	);
+	if (!cached) return fresh;
+	const patience = new Promise<Response>((done) => setTimeout(done, 2000, cached));
+	return Promise.race([fresh.catch(() => cached), patience]);
+}
+
 self.addEventListener('fetch', (event) => {
 	const { request } = event;
 	if (request.method !== 'GET' || !request.url.startsWith(scope)) return;
-	// Delad text kommer in som ?text=... . Sidan tas från cachen, så texten lämnar aldrig telefonen.
-	const key = request.mode === 'navigate' ? scope : request;
+	if (request.mode === 'navigate') {
+		event.respondWith(page());
+		return;
+	}
 	event.respondWith(
 		caches
 			.open(CACHE)
-			.then((cache) => cache.match(key))
-			.then((hit) => hit ?? caches.match(key))
+			.then((cache) => cache.match(request))
+			.then((hit) => hit ?? caches.match(request))
 			.then((hit) => hit ?? fetch(request))
 	);
 });

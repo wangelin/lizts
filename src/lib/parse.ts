@@ -1,4 +1,5 @@
 import { splitAmount, TASK_VERB, type Counted } from './amount';
+import { mentionsGoods, splitLoose } from './loose';
 
 export type ParsedItem = Counted & { done?: boolean; heading?: boolean };
 export type Parsed = { title: string; items: ParsedItem[] };
@@ -82,7 +83,13 @@ function splitSentence(sentence: string, alone: boolean): { parts: string[]; tit
 	if (enumerates || shop || pair) {
 		const last = parts.pop()!.replace(/^(?:och|samt|and)\s+/i, '');
 		parts.push(...last.split(AND));
+	} else {
+		// "ägg mjölk och bröd", men inte "salt och peppar" på en egen rad i en längre lista.
+		const pieces = withoutShop.split(AND);
+		const loose = pieces.flatMap((piece) => splitLoose(piece, shop));
+		if ((alone || loose.length > pieces.length) && loose.every(mentionsGoods)) parts = pieces;
 	}
+	parts = parts.flatMap((part) => (startsWithVerb(part) ? [part] : splitLoose(part, shop)));
 
 	// "köp mjölk, ring mormor" är sysslor: behåll verbet. "köp mjölk och ägg" är en inköpslista.
 	if (shop && (parts.length === 1 || parts.slice(1).some((part) => TASK_VERB.test(part)))) {

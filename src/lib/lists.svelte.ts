@@ -1,5 +1,6 @@
 import { isThing, label, step } from './amount';
 import { groupsOf, merge, newId, toItem, type Item } from './merge';
+import type { Linked } from './link';
 import { named, parse, type ParsedItem } from './parse';
 
 export type List = {
@@ -10,6 +11,8 @@ export type List = {
 	items: Item[];
 	/** Om antal går att ändra. Bestäms av innehållet tills det valts i listan. */
 	counts?: boolean;
+	/** Innehållet i länken som listan kom från, så att samma länk inte ger flera kopior. */
+	origin?: string;
 };
 
 const KEY = 'lizts';
@@ -85,6 +88,23 @@ class Lists {
 		return id;
 	}
 
+	/** Sparar en egen kopia av en lista från en länk och ger dess id. */
+	receive(origin: string, { id: sender, title, items }: Linked) {
+		const existing = this.find(sender) ?? this.all.find((list) => list.origin === origin);
+		if (existing) return existing.id;
+		const id = newId();
+		this.all.unshift({
+			id,
+			title,
+			created: Date.now(),
+			source: '',
+			items: items.map((item) => ({ ...item, id: newId() })),
+			origin
+		});
+		this.save();
+		return id;
+	}
+
 	add(list: List, text: string, group?: Item) {
 		const parsed = parse(text);
 		if (parsed.items.length === 0 && !parsed.title) return false;
@@ -94,7 +114,7 @@ class Lists {
 			counts: countsItems(list)
 		});
 		this.reveal(list, before.items);
-		if (added + merged > 1) list.source += `\n\n${text.trim()}`;
+		if (added + merged > 1) list.source = `${list.source}\n\n${text.trim()}`.trim();
 		this.save();
 		if (merged || added > 1) {
 			const parts = [added && `${added} ${added === 1 ? 'ny' : 'nya'}`, merged && `${merged} fanns redan`];

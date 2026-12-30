@@ -84,6 +84,27 @@ describe('löpande sms', () => {
 			'Köp mjölk', 'Hämta paketet', 'Ring mormor'
 		]);
 	});
+	it.each([
+		['kan du köpa ägg mjölk och bröd', ['Ägg', 'Mjölk', 'Bröd']],
+		['köp ägg mjölk bröd', ['Ägg', 'Mjölk', 'Bröd']],
+		['ägg mjölk och bröd', ['Ägg', 'Mjölk', 'Bröd']],
+		['mjölk och bröd', ['Mjölk', 'Bröd']],
+		['ägg mjölk röd lök krossade tomater', ['Ägg', 'Mjölk', 'Röd lök', 'Krossade tomater']],
+		['handla 2 mjölk 6 ägg 1,5 kg potatis och bröd', ['2 Mjölk', '6 Ägg', '1,5 kg Potatis', 'Bröd']],
+		['mjölk 2 ägg 12 passionsfrukt 3', ['2 Mjölk', '12 Ägg', '3 Passionsfrukt']],
+		['mjölk 2 l smör ägg 6 st', ['2 l Mjölk', 'Smör', '6 Ägg']],
+		['köp 2 dosor 3 lampor', ['2 Dosor', '3 Lampor']],
+		['lättmjölk surdegsbröd toapapper, ost skinka', ['Lättmjölk', 'Surdegsbröd', 'Toapapper', 'Ost', 'Skinka']],
+		['glöm inte ägg mjölk och bröd', ['Ägg', 'Mjölk', 'Bröd']]
+	])('klarar sig utan komman: %s', (input, expected) => {
+		expect(texts(input)).toEqual(expected);
+	});
+	it.each([
+		'Röd lök', 'Krossade tomater', 'Tomat soppa', 'Lax till middag', 'Mjölk på vägen hem', 'Möte 10 mars',
+		'Hämta mjölk bröd', 'Fråga Anna och Olle', 'Kaffe med Lisa', 'Anna och Olle', 'Ost riven', 'Boka bord 4 personer'
+	])('håller ihop: %s', (input) => {
+		expect(texts(input)).toEqual([input]);
+	});
 	it('förstår sådant man ska komma ihåg', () => {
 		expect(parse('Glöm inte passet, nycklarna och biljetterna!')).toMatchObject({
 			title: 'Kom ihåg',

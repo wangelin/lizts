@@ -3,7 +3,9 @@
 	import { resolve } from '$app/paths';
 	import AddForm from '#lib/AddForm.svelte';
 	import { amountLabel, isThing, label, step } from '#lib/amount.ts';
+	import { emojiFor } from '#lib/emoji.ts';
 	import Icon from '#lib/Icon.svelte';
+	import { encode } from '#lib/link.ts';
 	import { countsItems, lists, progress, type List } from '#lib/lists.svelte.ts';
 	import { groupsOf, type Item } from '#lib/merge.ts';
 	import type { PageProps } from './$types';
@@ -19,7 +21,7 @@
 	/** Gruppen som har ett öppet fält för att lägga till. */
 	let addingTo = $state<string>();
 	let newGroup = $state<string>();
-	let copied = $state(false);
+	let copied = $state<'left' | 'all' | 'link'>();
 	let hint = $state('');
 
 	// Inklistrat var som helst på sidan slås ihop med listan. Textfälten sköter sig själva.
@@ -49,19 +51,29 @@
 		};
 	}
 
-	async function share(list: List) {
+	function asText(list: List, what: 'left' | 'all') {
 		const lines = groupsOf(list.items).flatMap(({ heading, items }) => {
-			const left = items.filter((item) => !item.done).map((item) => `- ${label(item)}`);
+			const left = items
+				.filter((item) => what === 'all' || !item.done)
+				.map((item) => `${item.done ? '✓' : '-'} ${label(item)}`);
 			return heading && left.length ? [`${heading.text}:`, ...left] : left;
 		});
-		const text = [`${list.title}:`, ...lines].join('\n');
+		return [`${list.title}:`, ...lines].join('\n');
+	}
+
+	async function share(list: List, what: 'left' | 'all' | 'link') {
 		try {
+			// Det efter # skickas aldrig till någon server, så listan syns bara för den som får länken.
+			const data: ShareData =
+				what === 'link'
+					? { title: list.title, url: `${location.origin}${location.pathname}#/d/${await encode(list)}` }
+					: { text: asText(list, what) };
 			if (navigator.share) {
-				await navigator.share({ text });
+				await navigator.share(data);
 			} else {
-				await navigator.clipboard.writeText(text);
-				copied = true;
-				setTimeout(() => (copied = false), 2000);
+				await navigator.clipboard.writeText(data.url ?? data.text!);
+				copied = what;
+				setTimeout(() => (copied = undefined), 2000);
 			}
 		} catch {
 			// Delningen avbröts.
@@ -109,10 +121,20 @@
 	{/if}
 {/snippet}
 
+{#snippet send(list: List, what: 'left' | 'all' | 'link', name: string)}
+	<button class="quiet" aria-label="Skicka {name}" onclick={() => share(list, what)}>
+		{copied === what ? 'kopierat' : name}
+	</button>
+{/snippet}
+
 {#snippet checkRow(list: List, item: Item)}
+	{const emoji = $derived(emojiFor(item.text))}
 	<label>
 		<input type="checkbox" bind:checked={item.done} onchange={() => lists.save()} />
-		<span class="text"><span class="strike">{item.text}</span></span>
+		<span class="text">
+			<span class="strike">{item.text}</span>
+			{#if emoji}<span class="emoji" aria-hidden="true">{emoji}</span>{/if}
+		</span>
 	</label>
 	<div class="amount">
 		{#if !counts && item.amount !== undefined}<span class="number">{amountLabel(item)}</span>{/if}
@@ -250,9 +272,12 @@
 
 	<footer>
 		{#if !editing}
-			<button class="quiet" onclick={() => share(list)}>
-				{copied ? 'Kopierad' : 'Skicka det som är kvar'}
-			</button>
+			<div class="share">
+				<span>Skicka</span>
+				{#if count.done && count.done < count.total}{@render send(list, 'left', 'det som är kvar')}{/if}
+				{@render send(list, 'all', 'allt')}
+				{@render send(list, 'link', 'som länk')}
+			</div>
 			{#if count.done < count.total}
 				<button class="quiet" onclick={() => lists.setAll(list, true)}>Markera alla</button>
 			{/if}
@@ -269,10 +294,12 @@
 		{/if}
 	</footer>
 
-	<details>
-		<summary>Visa texten du klistrade in</summary>
-		<p>{list.source}</p>
-	</details>
+	{#if list.source}
+		<details>
+			<summary>Visa texten du klistrade in</summary>
+			<p>{list.source}</p>
+		</details>
+	{/if}
 {:else}
 	<header>
 		<h1 class="title">Listan finns inte</h1>
@@ -373,6 +400,16 @@
 		transition:
 			background-size 0.25s ease-out,
 			color 0.25s;
+	}
+
+	.emoji {
+		margin-left: 0.2em;
+		white-space: nowrap;
+		transition: opacity 0.25s;
+	}
+
+	:checked + .text .emoji {
+		opacity: 0.4;
 	}
 
 	:checked + .text .strike {
@@ -524,9 +561,22 @@
 	footer {
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 0 1.5rem;
+		gap: 0 1.25rem;
 		padding: 0.75rem var(--edge);
+	}
+
+	.share {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		flex: 1 0 100%;
+		gap: 0 0.75rem;
+		font-size: 1rem;
+	}
+
+	.share span {
+		padding-left: 0.25rem;
+		color: var(--faded);
 	}
 
 	details {
@@ -548,6 +598,7 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.strike,
+		.emoji,
 		.chevron {
 			transition: none;
 		}

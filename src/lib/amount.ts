@@ -69,6 +69,20 @@ const NOT_COUNTED =
 const NUMBERED =
 	/(?:^|\s)(?:kl|klockan|omega|storlek|strl|kapitel|kap|sida|sidan|vecka|v|rum|sal|buss|linje|spår|gate|nummer|nr|steg|del|dag|version|januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)$/iu;
 
+const QUANTITY = new RegExp(
+	`^(?:\\d{1,5}(?:[.,]\\d{1,3})?(?:x|${[...CANONICAL.keys()].join('|')})?|x\\d{1,3}|1/2|1/4|3/4|[½¼¾]|${Object.keys(WORDS).slice(2).join('|')})$`,
+	'iu'
+);
+
+/** Ett ensamt ord som "2", "2st", "x2" eller "två". */
+export const isQuantity = (word: string) => QUANTITY.test(word);
+export const isUnit = (word: string) => CANONICAL.has(word.toLowerCase());
+/** Är det här ett antal av något, och inte t.ex. "24 december"? */
+export const isCountedWord = (text: string) => {
+	const { text: name, amount } = splitAmount(text);
+	return name !== text && (amount ?? 1) > 0 && /\p{L}{2}/u.test(name);
+};
+
 /** Sysslor räknas inte: två "ring mormor" är fortfarande ett samtal. */
 export const TASK_VERB =
 	/^(?:köpa?|hämta|ring|ringa|(?:av|om)?boka|betala|swisha|lämna|fixa|ordna|städa|tvätta|handla|maila|mejla|skicka|skriva?|svara|fråga|prata|kolla|leta|hitta|beställa?|anmäla?|förnya|uppdatera|installera|planera|packa|plocka|rensa|diska|mata|gå|åka?|köra?|byta?|laga|vattna|träna|läsa|möta|stänga?|släcka?|ta|be|gratta|gratulera|påminna?)\s/i;
