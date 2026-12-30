@@ -71,7 +71,14 @@ const NUMBERED =
 
 /** Sysslor räknas inte: två "ring mormor" är fortfarande ett samtal. */
 export const TASK_VERB =
-	/^(?:köpa?|hämta|ring|ringa|boka|betala|lämna|fixa|städa|tvätta|handla|maila|mejla|skicka|diska|mata|gå|åka?|byta?|laga|vattna)\s/i;
+	/^(?:köpa?|hämta|ring|ringa|(?:av|om)?boka|betala|swisha|lämna|fixa|ordna|städa|tvätta|handla|maila|mejla|skicka|skriva?|svara|fråga|prata|kolla|leta|hitta|beställa?|anmäla?|förnya|uppdatera|installera|planera|packa|plocka|rensa|diska|mata|gå|åka?|köra?|byta?|laga|vattna|träna|läsa|möta|stänga?|släcka?|ta|be|gratta|gratulera|påminna?)\s/i;
+
+/** Mjölk och strumpor går att räkna, "ring banken" och "mamma fyller år på fredag" gör det inte. */
+export function isThing(item: Counted) {
+	if (TASK_VERB.test(item.text)) return false;
+	if (item.amount !== undefined) return true;
+	return item.text.split(/\s+/).length <= 3 && !/\d[:.]\d\d|[?!]|:\/\//.test(item.text);
+}
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 

@@ -84,6 +84,26 @@ describe('löpande sms', () => {
 			'Köp mjölk', 'Hämta paketet', 'Ring mormor'
 		]);
 	});
+	it('förstår sådant man ska komma ihåg', () => {
+		expect(parse('Glöm inte passet, nycklarna och biljetterna!')).toMatchObject({
+			title: 'Kom ihåg',
+			items: [{ text: 'Passet' }, { text: 'Nycklarna' }, { text: 'Biljetterna' }]
+		});
+		expect(texts('Glöm inte passet och nycklarna')).toEqual(['Passet', 'Nycklarna']);
+		expect(texts('Kom ihåg att ringa banken, boka tandläkare och hämta paketet')).toEqual([
+			'Ringa banken', 'Boka tandläkare', 'Hämta paketet'
+		]);
+		expect(texts('Kom ihåg att fråga Anna och Olle')).toEqual(['Fråga Anna och Olle']);
+		expect(texts('Kom ihåg: ring banken, boka tandläkare')).toEqual(['Ring banken', 'Boka tandläkare']);
+		expect(parse('Ta med badkläder, handduk och solkräm').title).toBe('Ta med');
+		expect(parse('Glöm inte köpa mjölk och ägg')).toMatchObject({
+			title: 'Handla',
+			items: [{ text: 'Mjölk' }, { text: 'Ägg' }]
+		});
+		expect(texts('Mamma fyller år på fredag\nLämna bilen på service\nPasset går ut i mars')).toEqual([
+			'Mamma fyller år på fredag', 'Lämna bilen på service', 'Passet går ut i mars'
+		]);
+	});
 	it('tar bort tid och avsändare från kopierade chattar', () => {
 		expect(texts('[14:22, 2026-03-12] Anna: mjölk\n[14:23, 2026-03-12] Anna: ägg')).toEqual([
 			'Mjölk', 'Ägg'

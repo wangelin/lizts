@@ -62,7 +62,7 @@
 		id="text"
 		rows="5"
 		bind:value={text}
-		placeholder="Kan du köpa mjölk, ägg och bröd?"
+		placeholder={'Kan du köpa mjölk, ägg och bröd?\nGlöm inte att ringa banken'}
 	></textarea>
 	{#if text.trim() || !canRead}
 		<button class="button" disabled={!text.trim()}>Gör en lista</button>

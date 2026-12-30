@@ -26,7 +26,10 @@ const POLITE =
 	/^(?:(?:hej|hallå|tja|tjena)[^.!?]{0,40}?[\s,]+)?(?:kan|skulle|kunde|vill|hinner|orkar) (?:du|ni)(?: (?:kunna|snälla|också|bara))*\s+/i;
 
 const SHOP =
-	/^(?:(?:hej|hallå)[\s,]+)?(?:(?:vi|jag) behöver(?: köpa)?|glöm inte(?: att)?(?: (?:köpa?|handla))?|köpa?(?: hem)?|handla(?: hem)?|ta med(?: dig)?)\s*:?\s+/i;
+	/^(?:(?:hej|hallå)[\s,]+)?(?:(?:vi|jag) behöver(?: köpa)?|köpa?(?: hem)?|handla(?: hem)?|ta med(?: dig)?)\s*:?\s+/i;
+
+const REMINDER =
+	/^(?:(?:hej|hallå)[\s,]+)?(?:kom ihåg|glöm inte(?: bort)?|tänk på|(?:du|vi|jag|ni) (?:måste|ska|får inte glömma)|påminn mig om)(?: att)?\s+(?=\p{L}|\d)/iu;
 
 // Komma och semikolon, men inte i "1,5 l" och inte inuti parenteser.
 const COMMA = /\s*(?:;|(?<!\d),|,(?!\d))(?![^()]*\))\s*/;
@@ -56,9 +59,13 @@ function isNoise(text: string) {
 	return !/[\p{L}\d]/u.test(words) || NOISE.test(words);
 }
 
+const startsWithVerb = (text: string) => TASK_VERB.test(`${text} `);
+
 /** Delar en löpande mening i delar, eller lämnar den hel om den inte ser ut som en uppräkning. */
-function splitSentence(sentence: string, alone: boolean): { parts: string[]; shop: boolean } {
-	let text = sentence.replace(POLITE, '');
+function splitSentence(sentence: string, alone: boolean): { parts: string[]; title: string } {
+	const request = sentence.replace(POLITE, '');
+	const text = request.replace(REMINDER, '');
+	const reminder = text !== request;
 	const polite = text !== sentence;
 
 	const withoutShop = text.replace(SHOP, '');
@@ -69,7 +76,10 @@ function splitSentence(sentence: string, alone: boolean): { parts: string[]; sho
 		commas.length > 2 || (commas.length === 2 && (alone || polite || shop || AND.test(commas[1])));
 
 	let parts = enumerates ? commas : [withoutShop];
-	if (enumerates || shop) {
+	// "glöm inte passet och nycklarna" är två saker, "glöm inte fråga Anna och Olle" är en.
+	const [, second] = withoutShop.split(AND);
+	const pair = reminder && !!second && (!startsWithVerb(withoutShop) || startsWithVerb(second));
+	if (enumerates || shop || pair) {
 		const last = parts.pop()!.replace(/^(?:och|samt|and)\s+/i, '');
 		parts.push(...last.split(AND));
 	}
@@ -83,7 +93,9 @@ function splitSentence(sentence: string, alone: boolean): { parts: string[]; sho
 	if (parts.length > 1 || polite) {
 		parts = parts.map((part) => part.replace(/[?!.\s]+$/, '').replace(/[\s,]+tack$/i, ''));
 	}
-	return { parts, shop };
+	let title = reminder && alone ? 'Kom ihåg' : '';
+	if (shop) title = /^ta med/i.test(text) ? 'Ta med' : 'Handla';
+	return { parts, title };
 }
 
 // Länkar lämnas orörda, annars slutar de fungera när man kopierar dem.
@@ -135,15 +147,15 @@ export function parse(input: string): Parsed {
 
 		for (let sentence of text.split(/(?<=[.!?])\s+(?=\p{Lu}|\p{Extended_Pictographic})/u)) {
 			const labelled = sentence.match(/^(\p{L}[^,:]{0,39}):\s+(.+)$/u);
-			if (labelled && !SHOP.test(sentence) && !POLITE.test(sentence)) {
+			if (labelled && ![SHOP, POLITE, REMINDER].some((lead) => lead.test(sentence))) {
 				if (alone || labelled[2].split(COMMA).length > 1) {
 					addHeading(labelled[1].trim());
 					sentence = labelled[2];
 				}
 			}
 
-			const { parts, shop } = splitSentence(sentence, alone);
-			if (shop && atStart()) title = 'Handla';
+			const { parts, title: guess } = splitSentence(sentence, alone);
+			if (guess && atStart()) title = guess;
 			for (const part of parts) {
 				const clean = part.replace(/[,;.\s]+$/, '').trim();
 				if (clean) items.push({ text: clean });

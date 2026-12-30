@@ -78,6 +78,13 @@ describe('slå ihop listor', () => {
 	it('räknar inte sysslor', () => {
 		expect(mergeAll('Ring mormor\nstäda', 'ring mormor').rows).toEqual(['Ring mormor', 'Städa']);
 	});
+	it('räknar inte sådant man ska komma ihåg', () => {
+		const text = 'Mamma fyller år på fredag\nMöte 10:30';
+		expect(mergeAll(text, text).rows).toEqual(['Mamma fyller år på fredag', 'Möte 10:30']);
+		const { items } = mergeAll('passet\n2 biljetter');
+		merge(items, parse('passet\n1 biljett'), { counts: false });
+		expect(items.map(label)).toEqual(['Passet', '3 Biljetter']);
+	});
 	it('rör inte det som redan är avbockat', () => {
 		const { items } = mergeAll('[x] mjölk', 'mjölk');
 		expect(items.map((item) => [item.text, item.done, item.amount])).toEqual([
@@ -90,5 +97,11 @@ describe('slå ihop listor', () => {
 		]);
 		expect(mergeAll('Packlista:\nAnna:\npass\nOlle:\npass').rows).toEqual(['Anna:', 'Pass', 'Olle:', 'Pass']);
 		expect(mergeAll('mjölk', 'Frukt:').rows).toEqual(['Mjölk', 'Frukt:']);
+		expect(mergeAll('mjölk\nFrukt:\näpplen', 'smör').rows).toEqual(['Mjölk', 'Smör', 'Frukt:', 'Äpplen']);
+	});
+	it('lägger till i en vald grupp', () => {
+		const { items } = mergeAll('mjölk\nFrukt:\näpplen\nBad:\ntvål');
+		merge(items, parse('äpple\npäron'), { target: 'Frukt' });
+		expect(items.map(label)).toEqual(['Mjölk', 'Frukt', '2 Äpplen', 'Päron', 'Bad', 'Tvål']);
 	});
 });

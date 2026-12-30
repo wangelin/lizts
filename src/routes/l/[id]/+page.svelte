@@ -1,62 +1,60 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { amountLabel, label, step } from '#lib/amount.ts';
+	import AddForm from '#lib/AddForm.svelte';
+	import { amountLabel, isThing, label, step } from '#lib/amount.ts';
 	import Icon from '#lib/Icon.svelte';
-	import { countable, lists, progress, type List } from '#lib/lists.svelte.ts';
+	import { countsItems, lists, progress, type List } from '#lib/lists.svelte.ts';
+	import { groupsOf, type Item } from '#lib/merge.ts';
 	import type { PageProps } from './$types';
 
 	let { params }: PageProps = $props();
 
 	const list = $derived(lists.find(params.id));
 	const count = $derived(list ? progress(list) : { done: 0, total: 0 });
+	const counts = $derived(!!list && countsItems(list));
+	const groups = $derived(groupsOf(list?.items ?? []));
 
 	let editing = $state(false);
-	let extra = $state('');
+	/** Gruppen som har ett öppet fält för att lägga till. */
+	let addingTo = $state<string>();
+	let newGroup = $state<string>();
 	let copied = $state(false);
 	let hint = $state('');
-	let addField = $state<HTMLInputElement>();
 
-	const canRead = typeof navigator.clipboard?.readText === 'function';
-
-	async function onsubmit(event: SubmitEvent) {
-		event.preventDefault();
-		if (!list) return;
-		hint = '';
-		if (extra.trim()) {
-			if (lists.add(list, extra)) extra = '';
-			return;
-		}
-		if (!canRead) return;
-		try {
-			if (!lists.add(list, await navigator.clipboard.readText())) {
-				hint = 'Det finns ingen text att klistra in. Kopiera listan först.';
-			}
-		} catch {
-			hint = 'Webbläsaren gav inte tillgång till urklipp. Håll fingret i fältet och välj Klistra in.';
-		}
-	}
-
-	// Inklistrat var som helst på sidan slås ihop med listan. I ett fält gäller det bara flera rader,
-	// så att det går att klistra in ett enstaka ord.
+	// Inklistrat var som helst på sidan slås ihop med listan. Textfälten sköter sig själva.
 	function onpaste(event: ClipboardEvent) {
-		const text = event.clipboardData?.getData('text/plain') ?? '';
 		const field = event.target instanceof HTMLInputElement && event.target.type !== 'checkbox';
-		if (!list || (field && (event.target !== addField || extra.trim() || !text.trim().includes('\n')))) return;
-		if (lists.add(list, text)) event.preventDefault();
+		if (!list || field) return;
+		if (lists.add(list, event.clipboardData?.getData('text/plain') ?? '')) event.preventDefault();
 	}
 
-	function uncheckAll(list: List) {
-		for (const item of list.items) item.done = false;
-		lists.save();
+	function addGroup(list: List) {
+		editing = true;
+		newGroup = lists.addGroup(list);
+	}
+
+	function openAdd(heading: Item) {
+		if (heading.collapsed) lists.toggle(heading);
+		addingTo = addingTo === heading.id ? undefined : heading.id;
+	}
+
+	/** Markerar namnet på en ny grupp, så att det bara är att skriva. */
+	function selectIfNew(id: string) {
+		return (input: HTMLInputElement) => {
+			if (id !== newGroup) return;
+			newGroup = undefined;
+			input.focus();
+			input.select();
+		};
 	}
 
 	async function share(list: List) {
-		const left = list.items.filter((item) => !item.done);
-		const text = [
-			`${list.title}:`,
-			...left.map((item) => (item.heading ? `${item.text}:` : `- ${label(item)}`))
-		].join('\n');
+		const lines = groupsOf(list.items).flatMap(({ heading, items }) => {
+			const left = items.filter((item) => !item.done).map((item) => `- ${label(item)}`);
+			return heading && left.length ? [`${heading.text}:`, ...left] : left;
+		});
+		const text = [`${list.title}:`, ...lines].join('\n');
 		try {
 			if (navigator.share) {
 				await navigator.share({ text });
@@ -70,11 +68,83 @@
 		}
 	}
 
-	function remove(list: List) {
+	function removeList(list: List) {
 		lists.remove(list);
 		goto(resolve('/'), { replace: true });
 	}
 </script>
+
+{#snippet remove(list: List, item: Item)}
+	<button
+		class="icon delete"
+		aria-label="Ta bort {item.text}"
+		onclick={() => lists.removeItem(list, item)}
+	>
+		<Icon name="remove" />
+	</button>
+{/snippet}
+
+{#snippet editRow(list: List, item: Item, heading?: Item)}
+	{@render remove(list, item)}
+	<input
+		class="edit"
+		aria-label="Sak på listan"
+		value={label(item)}
+		onchange={(event) => lists.rename(list, item, event.currentTarget.value)}
+	/>
+	{#if groups.length > 1}
+		<span class="icon move">
+			<Icon name="move" />
+			<select
+				aria-label="Flytta {item.text} till grupp"
+				value={heading?.id ?? ''}
+				onchange={(event) => lists.move(list, item, event.currentTarget.value)}
+			>
+				<option value="">Ingen grupp</option>
+				{#each groups.slice(1) as group (group.heading!.id)}
+					<option value={group.heading!.id}>{group.heading!.text}</option>
+				{/each}
+			</select>
+		</span>
+	{/if}
+{/snippet}
+
+{#snippet checkRow(list: List, item: Item)}
+	<label>
+		<input type="checkbox" bind:checked={item.done} onchange={() => lists.save()} />
+		<span class="text"><span class="strike">{item.text}</span></span>
+	</label>
+	<div class="amount">
+		{#if !counts && item.amount !== undefined}<span class="number">{amountLabel(item)}</span>{/if}
+		{#if counts && step(item, -1)}
+			<button
+				class="icon"
+				aria-label="Minska {item.text}"
+				onclick={() => lists.step(list, item, -1)}
+			>
+				<Icon name="less" />
+			</button>
+		{:else}
+			<button
+				class="icon"
+				aria-label="Ta bort {item.text}"
+				onclick={() => lists.removeItem(list, item)}
+			>
+				<Icon name="remove" />
+			</button>
+		{/if}
+		{#if counts && item.amount !== undefined}<span class="number">{amountLabel(item)}</span>{/if}
+		{#if counts && isThing(item)}
+			<button
+				class="icon"
+				aria-label="Öka {item.text}"
+				onclick={() => lists.step(list, item, 1)}
+			>
+				<Icon name="more" />
+			</button>
+		{/if}
+	</div>
+{/snippet}
 
 <svelte:head><title>{list?.title || 'Listan finns inte'} – Lizts</title></svelte:head>
 
@@ -111,79 +181,60 @@
 	</header>
 
 	<div class="sheet">
-		<ul>
-			{#each list.items as item (item.id)}
-				<li class={{ heading: item.heading }}>
+		{#each groups as { heading, items } (heading?.id ?? '')}
+			{const open = $derived(editing || !heading?.collapsed)}
+			{#if heading}
+				<div class="heading">
 					{#if editing}
-						<button
-							class="icon delete"
-							aria-label="Ta bort {item.text}"
-							onclick={() => lists.removeItem(list, item)}
-						>
-							<Icon name="remove" />
-						</button>
+						{@render remove(list, heading)}
 						<input
 							class="edit"
-							aria-label={item.heading ? 'Rubrik' : 'Sak på listan'}
-							value={label(item)}
-							onchange={(event) => lists.rename(list, item, event.currentTarget.value)}
+							aria-label="Gruppens namn"
+							value={heading.text}
+							onchange={(event) => lists.rename(list, heading, event.currentTarget.value)}
+							{@attach selectIfNew(heading.id)}
 						/>
-					{:else if item.heading}
-						<h2>{item.text}</h2>
 					{:else}
-						<label>
-							<input type="checkbox" bind:checked={item.done} onchange={() => lists.save()} />
-							<span class="text"><span class="strike">{item.text}</span></span>
-						</label>
-						<div class="amount">
-							{#if countable(item) && step(item, -1)}
-								<button
-									class="icon"
-									aria-label="Minska {item.text}"
-									onclick={() => lists.step(list, item, -1)}
-								>
-									<Icon name="less" />
-								</button>
-							{:else}
-								<button
-									class="icon"
-									aria-label="Ta bort {item.text}"
-									onclick={() => lists.removeItem(list, item)}
-								>
-									<Icon name="remove" />
-								</button>
-							{/if}
-							{#if item.amount !== undefined}<span class="number">{amountLabel(item)}</span>{/if}
-							{#if countable(item)}
-								<button
-									class="icon"
-									aria-label="Öka {item.text}"
-									onclick={() => lists.step(list, item, 1)}
-								>
-									<Icon name="more" />
-								</button>
-							{/if}
-						</div>
+						{const { done, total } = $derived(progress({ items }))}
+						<h2>
+							<button class="fold" aria-expanded={open} onclick={() => lists.toggle(heading)}>
+								<span class={['chevron', { open }]}><Icon name="open" /></span>
+								<span class="name">{heading.text}</span>
+								<span class="count">
+									{total === 0 ? 'Tom' : done === total ? 'Klar' : `${done} av ${total}`}
+								</span>
+							</button>
+						</h2>
+						<button
+							class="icon"
+							aria-label="Lägg till i {heading.text}"
+							aria-expanded={addingTo === heading.id}
+							onclick={() => openAdd(heading)}
+						>
+							<Icon name="more" />
+						</button>
 					{/if}
-				</li>
-			{/each}
-		</ul>
-
-		<form {onsubmit}>
-			<input
-				aria-label="Lägg till på listan"
-				placeholder="Lägg till"
-				enterkeyhint="done"
-				autocomplete="off"
-				bind:value={extra}
-				bind:this={addField}
-			/>
-			{#if extra.trim()}
-				<button class="quiet">Lägg till</button>
-			{:else if canRead}
-				<button class="quiet">Klistra in</button>
+				</div>
 			{/if}
-		</form>
+			{#if open}
+				<ul>
+					{#each items as item (item.id)}
+						<li>
+							{#if editing}
+								{@render editRow(list, item, heading)}
+							{:else}
+								{@render checkRow(list, item)}
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				{#if !heading}
+					<AddForm {list} bind:hint />
+				{:else if !editing && addingTo === heading.id}
+					<AddForm {list} group={heading} bind:hint />
+				{/if}
+			{/if}
+		{/each}
 	</div>
 
 	<div class="toast" role="status">
@@ -198,15 +249,23 @@
 	</div>
 
 	<footer>
-		{#if editing}
-			<button class="quiet" onclick={() => remove(list)}>Radera listan</button>
-		{:else}
+		{#if !editing}
 			<button class="quiet" onclick={() => share(list)}>
 				{copied ? 'Kopierad' : 'Skicka det som är kvar'}
 			</button>
-			{#if count.done}
-				<button class="quiet" onclick={() => uncheckAll(list)}>Avmarkera alla</button>
+			{#if count.done < count.total}
+				<button class="quiet" onclick={() => lists.setAll(list, true)}>Markera alla</button>
 			{/if}
+			{#if count.done}
+				<button class="quiet" onclick={() => lists.setAll(list, false)}>Avmarkera alla</button>
+			{/if}
+		{/if}
+		<button class="quiet" onclick={() => addGroup(list)}>Ny grupp</button>
+		{#if editing}
+			<button class="quiet" onclick={() => lists.toggleCounts(list)}>
+				{counts ? 'Dölj plus och minus' : 'Visa plus och minus'}
+			</button>
+			<button class="quiet" onclick={() => removeList(list)}>Radera listan</button>
 		{/if}
 	</footer>
 
@@ -252,7 +311,7 @@
 	}
 
 	li,
-	form {
+	.heading {
 		display: flex;
 		align-items: stretch;
 		min-height: 3.5rem;
@@ -321,16 +380,7 @@
 		color: var(--faded);
 	}
 
-	h2 {
-		align-self: end;
-		padding: 1.25rem var(--edge) 0.5rem calc(var(--gutter) + 1rem);
-		font-size: 1.125rem;
-		font-weight: 750;
-		overflow-wrap: anywhere;
-	}
-
-	.edit,
-	form input {
+	.edit {
 		flex: 1;
 		width: 100%;
 		min-width: 0;
@@ -340,8 +390,7 @@
 		background: none;
 	}
 
-	.edit:focus-visible,
-	form input:focus-visible {
+	.edit:focus-visible {
 		outline-offset: -3px;
 	}
 
@@ -350,8 +399,95 @@
 		border-bottom: 1.5px solid var(--rule);
 	}
 
-	.heading .edit {
+	.heading {
+		align-items: center;
+		padding-right: calc(var(--edge) - 0.75rem);
 		font-weight: 750;
+	}
+
+	h2 {
+		flex: 1;
+		min-width: 0;
+		font: inherit;
+	}
+
+	.heading .edit {
+		align-self: stretch;
+		font-weight: inherit;
+	}
+
+	.fold {
+		display: grid;
+		grid-template-columns: var(--gutter) 1fr auto;
+		align-items: center;
+		width: 100%;
+		min-height: 3.5rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.fold:focus-visible {
+		outline-offset: -3px;
+	}
+
+	.chevron {
+		justify-self: center;
+		width: 1.375rem;
+		height: 1.375rem;
+		color: var(--faded);
+		rotate: -90deg;
+		transition: rotate 0.15s ease-out;
+	}
+
+	.chevron.open {
+		rotate: 0deg;
+	}
+
+	.chevron :global(svg) {
+		display: block;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.name {
+		min-width: 0;
+		padding: 0.75rem 0.5rem 0.75rem 1rem;
+		overflow-wrap: anywhere;
+		hyphens: auto;
+	}
+
+	.count {
+		color: var(--faded);
+		font-size: 1rem;
+		font-weight: 400;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* Ikonen syns, men det är telefonens egen lista som öppnas. */
+	.move {
+		position: relative;
+		align-self: center;
+		margin-right: calc(var(--edge) - 0.75rem);
+	}
+
+	.move:focus-within {
+		outline: 3px solid var(--pen);
+		outline-offset: -3px;
+	}
+
+	.move select {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		opacity: 0;
+		font: inherit;
+		cursor: pointer;
 	}
 
 	.delete {
@@ -385,21 +521,6 @@
 		box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.18);
 	}
 
-	form {
-		padding-left: var(--gutter);
-	}
-
-	form input::placeholder {
-		color: var(--faded);
-		opacity: 1;
-	}
-
-	form button {
-		flex: none;
-		padding-right: var(--edge);
-		align-self: center;
-	}
-
 	footer {
 		display: flex;
 		flex-wrap: wrap;
@@ -426,7 +547,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.strike {
+		.strike,
+		.chevron {
 			transition: none;
 		}
 	}
