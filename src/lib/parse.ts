@@ -1,7 +1,7 @@
 import { splitAmount, TASK_VERB, type Counted } from './amount';
 import { mentionsGoods, splitLoose } from './loose';
 
-export type ParsedItem = Counted & { done?: boolean; heading?: boolean };
+export type ParsedItem = Counted & { done?: boolean; heading?: boolean; /** Undergrupp. */ level?: 1 };
 export type Parsed = { title: string; items: ParsedItem[] };
 
 // "[14:22, 2026-03-12] Anna: mjölk", så som WhatsApp m.fl. kopierar meddelanden.
@@ -130,7 +130,11 @@ export function parse(input: string): Parsed {
 	const atStart = () => !title && items.every((item) => !item.heading && isNoise(item.text));
 
 	const addHeading = (text: string) => {
-		if (atStart()) title = capitalize(text);
+		const [group, ...rest] = text.split(/\s+[>›]\s+/).map(capitalize);
+		if (rest.length) {
+			// "Frukt > Citrus:"
+			items.push({ text: group, heading: true }, { text: rest.join(' > '), heading: true, level: 1 });
+		} else if (atStart()) title = capitalize(text);
 		else items.push({ text: capitalize(text), heading: true });
 	};
 

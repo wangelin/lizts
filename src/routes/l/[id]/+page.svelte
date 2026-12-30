@@ -3,11 +3,13 @@
 	import { resolve } from '$app/paths';
 	import AddForm from '#lib/AddForm.svelte';
 	import { amountLabel, isThing, label, step } from '#lib/amount.ts';
+	import EditSheet from '#lib/EditSheet.svelte';
 	import { emojiFor } from '#lib/emoji.ts';
+	import { allItems, groupsOf, type Group } from '#lib/groups.ts';
 	import Icon from '#lib/Icon.svelte';
 	import { encode } from '#lib/link.ts';
 	import { countsItems, lists, progress, type List } from '#lib/lists.svelte.ts';
-	import { groupsOf, type Item } from '#lib/merge.ts';
+	import type { Item } from '#lib/merge.ts';
 	import type { PageProps } from './$types';
 
 	let { params }: PageProps = $props();
@@ -21,6 +23,7 @@
 	/** Gruppen som har ett öppet fält för att lägga till. */
 	let addingTo = $state<string>();
 	let newGroup = $state<string>();
+	let selected = $state<string[]>([]);
 	let copied = $state<'left' | 'all' | 'link'>();
 	let hint = $state('');
 
@@ -29,6 +32,11 @@
 		const field = event.target instanceof HTMLInputElement && event.target.type !== 'checkbox';
 		if (!list || field) return;
 		if (lists.add(list, event.clipboardData?.getData('text/plain') ?? '')) event.preventDefault();
+	}
+
+	function toggleEditing() {
+		editing = !editing;
+		selected = [];
 	}
 
 	function addGroup(list: List) {
@@ -41,24 +49,20 @@
 		addingTo = addingTo === heading.id ? undefined : heading.id;
 	}
 
-	/** Markerar namnet på en ny grupp, så att det bara är att skriva. */
-	function selectIfNew(id: string) {
-		return (input: HTMLInputElement) => {
-			if (id !== newGroup) return;
-			newGroup = undefined;
-			input.focus();
-			input.select();
-		};
-	}
-
 	function asText(list: List, what: 'left' | 'all') {
-		const lines = groupsOf(list.items).flatMap(({ heading, items }) => {
+		const lines = ({ heading, items, subgroups }: Group, parent = ''): string[] => {
+			// Undergrupper skrivs "Frukt > Citrus:", som också förstås när texten klistras in.
+			const name = [parent, heading?.text].filter(Boolean).join(' > ');
 			const left = items
 				.filter((item) => what === 'all' || !item.done)
 				.map((item) => `${item.done ? '✓' : '-'} ${label(item)}`);
-			return heading && left.length ? [`${heading.text}:`, ...left] : left;
-		});
-		return [`${list.title}:`, ...lines].join('\n');
+			return [
+				...(heading && left.length ? [`${name}:`] : []),
+				...left,
+				...subgroups.flatMap((group) => lines(group, name))
+			];
+		};
+		return [`${list.title}:`, ...groupsOf(list.items).flatMap((group) => lines(group))].join('\n');
 	}
 
 	async function share(list: List, what: 'left' | 'all' | 'link') {
@@ -86,45 +90,51 @@
 	}
 </script>
 
-{#snippet remove(list: List, item: Item)}
-	<button
-		class="icon delete"
-		aria-label="Ta bort {item.text}"
-		onclick={() => lists.removeItem(list, item)}
-	>
-		<Icon name="remove" />
-	</button>
-{/snippet}
-
-{#snippet editRow(list: List, item: Item, heading?: Item)}
-	{@render remove(list, item)}
-	<input
-		class="edit"
-		aria-label="Sak på listan"
-		value={label(item)}
-		onchange={(event) => lists.rename(list, item, event.currentTarget.value)}
-	/>
-	{#if groups.length > 1}
-		<span class="icon move">
-			<Icon name="move" />
-			<select
-				aria-label="Flytta {item.text} till grupp"
-				value={heading?.id ?? ''}
-				onchange={(event) => lists.move(list, item, event.currentTarget.value)}
-			>
-				<option value="">Ingen grupp</option>
-				{#each groups.slice(1) as group (group.heading!.id)}
-					<option value={group.heading!.id}>{group.heading!.text}</option>
-				{/each}
-			</select>
-		</span>
-	{/if}
-{/snippet}
-
 {#snippet send(list: List, what: 'left' | 'all' | 'link', name: string)}
 	<button class="quiet" aria-label="Skicka {name}" onclick={() => share(list, what)}>
 		{copied === what ? 'kopierat' : name}
 	</button>
+{/snippet}
+
+{#snippet section(list: List, group: Group)}
+	{const { heading, items, subgroups } = $derived(group)}
+	{#if heading}
+		{const { done, total } = $derived(progress({ items: allItems(group) }))}
+		<div class={['row heading', { sub: heading.level }]}>
+			<h2>
+				<button class="fold" aria-expanded={!heading.collapsed} onclick={() => lists.toggle(heading)}>
+					<span class={['chevron', { open: !heading.collapsed }]}><Icon name="open" /></span>
+					<span class="name">{heading.text}</span>
+					<span class="count">
+						{total === 0 ? 'Tom' : done === total ? 'Klar' : `${done} av ${total}`}
+					</span>
+				</button>
+			</h2>
+			<button
+				class="icon"
+				aria-label="Lägg till i {heading.text}"
+				aria-expanded={addingTo === heading.id}
+				onclick={() => openAdd(heading)}
+			>
+				<Icon name="more" />
+			</button>
+		</div>
+	{/if}
+	{#if !heading?.collapsed}
+		<ul class={{ sub: heading?.level }}>
+			{#each items as item (item.id)}
+				<li class="row">{@render checkRow(list, item)}</li>
+			{/each}
+		</ul>
+		{#if !heading}
+			<AddForm {list} bind:hint />
+		{:else if addingTo === heading.id}
+			<AddForm {list} group={heading} bind:hint />
+		{/if}
+		{#each subgroups as subgroup (subgroup.heading!.id)}
+			{@render section(list, subgroup)}
+		{/each}
+	{/if}
 {/snippet}
 
 {#snippet checkRow(list: List, item: Item)}
@@ -175,7 +185,7 @@
 <nav>
 	<a class="quiet" href={resolve('/')}>← Alla listor</a>
 	{#if list}
-		<button class="quiet" onclick={() => (editing = !editing)}>
+		<button class="quiet" onclick={toggleEditing}>
 			{editing ? 'Klar' : 'Ändra'}
 		</button>
 	{/if}
@@ -202,65 +212,20 @@
 		</p>
 	</header>
 
-	<div class="sheet">
-		{#each groups as { heading, items } (heading?.id ?? '')}
-			{const open = $derived(editing || !heading?.collapsed)}
-			{#if heading}
-				<div class="heading">
-					{#if editing}
-						{@render remove(list, heading)}
-						<input
-							class="edit"
-							aria-label="Gruppens namn"
-							value={heading.text}
-							onchange={(event) => lists.rename(list, heading, event.currentTarget.value)}
-							{@attach selectIfNew(heading.id)}
-						/>
-					{:else}
-						{const { done, total } = $derived(progress({ items }))}
-						<h2>
-							<button class="fold" aria-expanded={open} onclick={() => lists.toggle(heading)}>
-								<span class={['chevron', { open }]}><Icon name="open" /></span>
-								<span class="name">{heading.text}</span>
-								<span class="count">
-									{total === 0 ? 'Tom' : done === total ? 'Klar' : `${done} av ${total}`}
-								</span>
-							</button>
-						</h2>
-						<button
-							class="icon"
-							aria-label="Lägg till i {heading.text}"
-							aria-expanded={addingTo === heading.id}
-							onclick={() => openAdd(heading)}
-						>
-							<Icon name="more" />
-						</button>
-					{/if}
-				</div>
-			{/if}
-			{#if open}
-				<ul>
-					{#each items as item (item.id)}
-						<li>
-							{#if editing}
-								{@render editRow(list, item, heading)}
-							{:else}
-								{@render checkRow(list, item)}
-							{/if}
-						</li>
-					{/each}
-				</ul>
-				{#if !heading}
-					<AddForm {list} bind:hint />
-				{:else if !editing && addingTo === heading.id}
-					<AddForm {list} group={heading} bind:hint />
-				{/if}
-			{/if}
-		{/each}
-	</div>
+	{#if editing}
+		<EditSheet {list} bind:selected bind:newGroup />
+	{:else}
+		<div class="sheet">
+			{#each groups as group (group.heading?.id ?? '')}
+				{@render section(list, group)}
+			{/each}
+		</div>
+	{/if}
 
 	<div class="toast" role="status">
-		{#if lists.undo?.id === list.id}
+		{#if selected.length}
+			<!-- Raden för de valda ligger på samma plats. -->
+		{:else if lists.undo?.id === list.id}
 			<p class="notice undo">
 				<span>{lists.undo.message}</span>
 				<button class="quiet" onclick={() => lists.undoChange()}>Ångra</button>
@@ -331,20 +296,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* Marginalen löper obruten genom hela listan. */
-	.sheet {
-		border-top: 1px solid var(--rule);
-		background: linear-gradient(var(--margin), var(--margin)) var(--gutter) 0 / 1.5px 100% no-repeat;
-	}
-
-	li,
-	.heading {
-		display: flex;
-		align-items: stretch;
-		min-height: 3.5rem;
-		border-bottom: 1px solid var(--rule);
-	}
-
 	label {
 		display: grid;
 		grid-template-columns: var(--gutter) 1fr;
@@ -389,7 +340,7 @@
 
 	.text {
 		min-width: 0;
-		padding: 0.75rem 0.25rem 0.75rem 1rem;
+		padding: 0.75rem 0.25rem 0.75rem calc(1rem + var(--indent, 0rem));
 		hyphens: auto;
 		overflow-wrap: anywhere;
 	}
@@ -417,20 +368,6 @@
 		color: var(--faded);
 	}
 
-	.edit {
-		flex: 1;
-		width: 100%;
-		min-width: 0;
-		padding: 0 var(--edge) 0 1rem;
-		border: 0;
-		border-radius: 0;
-		background: none;
-	}
-
-	.edit:focus-visible {
-		outline-offset: -3px;
-	}
-
 	.edit.title {
 		padding: 0;
 		border-bottom: 1.5px solid var(--rule);
@@ -439,18 +376,19 @@
 	.heading {
 		align-items: center;
 		padding-right: calc(var(--edge) - 0.75rem);
+		font-size: 1.25rem;
 		font-weight: 750;
+	}
+
+	.heading.sub {
+		font-size: inherit;
+		font-weight: 650;
 	}
 
 	h2 {
 		flex: 1;
 		min-width: 0;
 		font: inherit;
-	}
-
-	.heading .edit {
-		align-self: stretch;
-		font-weight: inherit;
 	}
 
 	.fold {
@@ -494,7 +432,7 @@
 
 	.name {
 		min-width: 0;
-		padding: 0.75rem 0.5rem 0.75rem 1rem;
+		padding: 0.75rem 0.5rem 0.75rem calc(1rem + var(--indent, 0rem));
 		overflow-wrap: anywhere;
 		hyphens: auto;
 	}
@@ -504,31 +442,6 @@
 		font-size: 1rem;
 		font-weight: 400;
 		font-variant-numeric: tabular-nums;
-	}
-
-	/* Ikonen syns, men det är telefonens egen lista som öppnas. */
-	.move {
-		position: relative;
-		align-self: center;
-		margin-right: calc(var(--edge) - 0.75rem);
-	}
-
-	.move:focus-within {
-		outline: 3px solid var(--pen);
-		outline-offset: -3px;
-	}
-
-	.move select {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		opacity: 0;
-		font: inherit;
-		cursor: pointer;
-	}
-
-	.delete {
-		width: var(--gutter);
 	}
 
 	.amount {
@@ -544,18 +457,6 @@
 		text-align: center;
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
-	}
-
-	/* Följer med längst ner, så att Ångra syns även i en lång lista. */
-	.toast {
-		position: sticky;
-		bottom: calc(0.75rem + env(safe-area-inset-bottom));
-		margin-top: 0.75rem;
-	}
-
-	.toast .notice {
-		margin-bottom: 0;
-		box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.18);
 	}
 
 	footer {

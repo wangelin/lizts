@@ -17,6 +17,7 @@ npm run build   # statisk sajt i build/
 - `src/lib/emoji.ts` väljer emoji. Lägg till fler ord i tabellen.
 - `src/lib/amount.ts` tolkar och räknar med antal och enheter.
 - `src/lib/merge.ts` slår ihop listor.
+- `src/lib/groups.ts` sköter grupper, undergrupper och ordning. `EditSheet.svelte` är ändra-läget.
 - `src/lib/lists.svelte.ts` sparar listorna.
 - `src/lib/link.ts` packar en hel lista i en länk.
 - `src/service-worker/` gör att sidan fungerar utan täckning.

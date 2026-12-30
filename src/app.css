@@ -137,3 +137,46 @@ a {
 	background: var(--field);
 	font-size: 1rem;
 }
+
+/* Marginalen löper obruten genom hela listan. */
+.sheet {
+	border-top: 1px solid var(--rule);
+	background: linear-gradient(var(--margin), var(--margin)) var(--gutter) 0 / 1.5px 100% no-repeat;
+}
+
+.row {
+	display: flex;
+	align-items: stretch;
+	min-height: 3.5rem;
+	border-bottom: 1px solid var(--rule);
+}
+
+.sub {
+	--indent: 1.25rem;
+}
+
+.edit {
+	flex: 1;
+	width: 100%;
+	min-width: 0;
+	padding: 0 var(--edge) 0 calc(1rem + var(--indent, 0rem));
+	border: 0;
+	border-radius: 0;
+	background: none;
+}
+
+.edit:focus-visible {
+	outline-offset: -3px;
+}
+
+/* Följer med längst ner, så att Ångra syns även i en lång lista. */
+.toast {
+	position: sticky;
+	bottom: calc(0.75rem + env(safe-area-inset-bottom));
+	margin-top: 0.75rem;
+}
+
+.toast .notice {
+	margin-bottom: 0;
+	box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.18);
+}

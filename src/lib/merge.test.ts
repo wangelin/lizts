@@ -99,9 +99,21 @@ describe('slå ihop listor', () => {
 		expect(mergeAll('mjölk', 'Frukt:').rows).toEqual(['Mjölk', 'Frukt:']);
 		expect(mergeAll('mjölk\nFrukt:\näpplen', 'smör').rows).toEqual(['Mjölk', 'Smör', 'Frukt:', 'Äpplen']);
 	});
+	it('klarar undergrupper', () => {
+		const text = 'Resa:\nAnna:\npass\nAnna > Kläder:\nstrumpor\nOlle > Kläder:\nstrumpor';
+		const { items } = mergeAll(text);
+		const show = () => items.map((item) => (item.level ? '> ' : '') + label(item));
+		expect(show()).toEqual(['Anna', 'Pass', '> Kläder', 'Strumpor', 'Olle', '> Kläder', 'Strumpor']);
+		merge(items, parse('2 tröjor\nstrumpor'), { target: ['Olle', 'Kläder'] });
+		merge(items, parse('Anna > Bad:\ntandborste\nAnna:\nladdare'));
+		expect(show()).toEqual([
+			'Anna', 'Pass', 'Laddare', '> Kläder', 'Strumpor', '> Bad', 'Tandborste',
+			'Olle', '> Kläder', '2 Strumpor', '2 Tröjor'
+		]);
+	});
 	it('lägger till i en vald grupp', () => {
 		const { items } = mergeAll('mjölk\nFrukt:\näpplen\nBad:\ntvål');
-		merge(items, parse('äpple\npäron'), { target: 'Frukt' });
+		merge(items, parse('äpple\npäron'), { target: ['Frukt'] });
 		expect(items.map(label)).toEqual(['Mjölk', 'Frukt', '2 Äpplen', 'Päron', 'Bad', 'Tvål']);
 	});
 });

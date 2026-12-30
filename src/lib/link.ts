@@ -7,6 +7,7 @@ type Row = [text: string, flags: number, amount?: number, unit?: string];
 
 const DONE = 1;
 const HEADING = 2;
+const SUBGROUP = 4;
 // En länk kan komma från vem som helst, så storleken begränsas när den packas upp.
 const MAX_LENGTH = 200_000;
 
@@ -24,8 +25,8 @@ async function pipe(bytes: Uint8Array<ArrayBuffer>, transform: CompressionStream
 }
 
 export async function encode({ id, title, items }: Linked) {
-	const rows = items.map(({ text, done, heading, amount, unit }): Row => {
-		const flags = (done ? DONE : 0) | (heading ? HEADING : 0);
+	const rows = items.map(({ text, done, heading, level, amount, unit }): Row => {
+		const flags = (done ? DONE : 0) | (heading ? HEADING : 0) | (level ? SUBGROUP : 0);
 		if (amount === undefined) return [text, flags];
 		return unit ? [text, flags, amount, unit] : [text, flags, amount];
 	});
@@ -51,6 +52,7 @@ export async function decode(data: string): Promise<Linked | undefined> {
 				text,
 				done: !!(flags & DONE),
 				...(flags & HEADING && { heading: true }),
+				...(flags & HEADING && flags & SUBGROUP && { level: 1 as const }),
 				...(typeof amount === 'number' && amount > 0 && { amount }),
 				...(typeof amount === 'number' && typeof unit === 'string' && { unit })
 			};

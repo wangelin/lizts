@@ -7,6 +7,7 @@ const list = {
 	items: [
 		{ text: 'Mjölk', done: true, amount: 1.5, unit: 'l' },
 		{ text: 'Frukt', done: false, heading: true },
+		{ text: 'Svenska', done: false, heading: true, level: 1 as const },
 		{ text: 'Äpplen', done: false, amount: 6 },
 		{ text: 'Citron', done: false }
 	]

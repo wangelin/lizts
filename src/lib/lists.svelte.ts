@@ -1,5 +1,6 @@
 import { isThing, label, step } from './amount';
-import { groupsOf, merge, newId, toItem, type Item } from './merge';
+import { allItems, blockOf, dissolve, dropTargets, groupsOf, pathOf, reorder, toggleLevel, type Group } from './groups';
+import { merge, newId, toItem, type Item } from './merge';
 import type { Linked } from './link';
 import { named, parse, type ParsedItem } from './parse';
 
@@ -110,7 +111,7 @@ class Lists {
 		if (parsed.items.length === 0 && !parsed.title) return false;
 		const before = this.snapshot(list);
 		const { added, merged } = merge(list.items, parsed, {
-			target: group?.text,
+			target: group && pathOf(list.items, group.id).map((heading) => heading.text),
 			counts: countsItems(list)
 		});
 		this.reveal(list, before.items);
@@ -140,20 +141,12 @@ class Lists {
 		this.save();
 	}
 
+	/** Tar bort en sak. Tas en grupp bort blir innehållet kvar. */
 	removeItem(list: List, item: Item) {
-		const before = this.snapshot(list);
-		const { text } = item;
-		if (item.heading) {
-			// Sakerna i gruppen blir kvar, utanför grupperna.
-			const [top, ...groups] = groupsOf(list.items);
-			const loose = groups.find((group) => group.heading!.id === item.id)?.items ?? [];
-			const rest = groups.filter((group) => group.heading!.id !== item.id);
-			list.items = [...top.items, ...loose, ...rest.flatMap((g) => [g.heading!, ...g.items])];
-		} else {
-			list.items = list.items.filter((other) => other.id !== item.id);
-		}
-		this.save();
-		this.undo = { ...before, message: `${text} är borttagen.` };
+		const items = item.heading
+			? dissolve(list.items, item.id)
+			: list.items.filter((other) => other.id !== item.id);
+		this.replace(list, items, `${item.text} är borttagen.`);
 	}
 
 	addGroup(list: List) {
@@ -163,12 +156,62 @@ class Lists {
 		return group.id;
 	}
 
-	/** Flyttar saken sist i gruppen. Tomt id betyder utanför grupperna. */
-	move(list: List, item: Item, groupId: string) {
-		const groups = groupsOf(list.items.filter((other) => other.id !== item.id));
-		(groups.find((group) => group.heading?.id === groupId) ?? groups[0]).items.push(item);
-		list.items = groups.flatMap(({ heading, items }) => (heading ? [heading, ...items] : items));
+	/** Flyttar rader till före `before`, eller sist. Ger false om det inte blev någon skillnad. */
+	move(list: List, ids: string[], before?: string) {
+		return this.arrange(list, ids, reorder(list.items, ids, before));
+	}
+
+	/** Flyttar ett steg upp eller ner. Grupper hoppar över hela grupper. */
+	nudge(list: List, ids: string[], direction: 1 | -1) {
+		const first = list.items.find((item) => ids.includes(item.id))!;
+		const targets = dropTargets(list.items, first).filter((id) => !id || !ids.includes(id));
+		const place = (id?: string) => list.items.findIndex((item) => item.id === id);
+		const now = targets.filter((id) => id && place(id) < place(first.id)).length;
+		const next = now + direction;
+		if (next >= 0 && next < targets.length) this.move(list, ids, targets[next]);
+	}
+
+	/** Flyttar rader sist i en grupp. Tomt id betyder utanför grupperna. */
+	moveToGroup(list: List, ids: string[], groupId: string) {
+		const headings = list.items.filter((item) => item.heading);
+		const next = headings[headings.findIndex((heading) => heading.id === groupId) + 1];
+		return this.move(list, ids, next?.id);
+	}
+
+	moveToNewGroup(list: List, ids: string[]) {
+		const group = toItem({ text: 'Ny grupp', heading: true });
+		this.arrange(list, ids, reorder([...list.items, group], ids));
+		return group.id;
+	}
+
+	private arrange(list: List, ids: string[], items: Item[]) {
+		if (items.every((item, i) => item.id === list.items[i]?.id)) return false;
+		const first = list.items.find((item) => ids.includes(item.id))!;
+		const one = first.heading || ids.length === 1;
+		this.replace(list, items, one ? `${first.text} är flyttad.` : `${ids.length} saker är flyttade.`);
+		return true;
+	}
+
+	/** Gör en grupp till undergrupp till den ovanför, eller tvärtom. */
+	toggleLevel(list: List, heading: Item) {
+		const items = toggleLevel(list.items, heading.id);
+		const [parent, sub] = pathOf(items, heading.id);
+		const message = sub ? `${sub.text} ligger nu under ${parent.text}.` : `${parent.text} är nu en egen grupp.`;
+		this.replace(list, items, message);
+	}
+
+	private replace(list: List, items: Item[], message: string) {
+		const before = this.snapshot(list);
+		list.items = items;
 		this.save();
+		this.undo = { ...before, message };
+	}
+
+	removeItems(list: List, ids: string[]) {
+		const only = ids.length === 1 && list.items.find((item) => item.id === ids[0]);
+		if (only) return this.removeItem(list, only);
+		const rest = list.items.filter((item) => !ids.includes(item.id));
+		this.replace(list, rest, `${ids.length} saker är borttagna.`);
 	}
 
 	toggleCounts(list: List) {
@@ -191,11 +234,13 @@ class Lists {
 	/** Fäller ut grupper där något lagts till, så att det inte försvinner ur sikte. */
 	private reveal(list: List, before: Item[]) {
 		const old = new Map(before.map((item) => [item.id, label(item)]));
-		for (const { heading, items } of groupsOf(list.items)) {
-			if (heading?.collapsed && items.some((item) => old.get(item.id) !== label(item))) {
-				heading.collapsed = false;
+		const open = (group: Group) => {
+			if (group.heading && allItems(group).some((item) => old.get(item.id) !== label(item))) {
+				group.heading.collapsed = false;
 			}
-		}
+			group.subgroups.forEach(open);
+		};
+		groupsOf(list.items).forEach(open);
 	}
 
 	undoChange() {

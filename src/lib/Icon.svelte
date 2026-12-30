@@ -4,7 +4,9 @@
 		less: 'M5 12h14',
 		more: 'M5 12h14M12 5v14',
 		open: 'M6 9l6 6 6-6',
-		move: 'M8 4v16M8 4L4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4'
+		handle: 'M5 9h14M5 15h14',
+		nest: 'M6 5v7h12M14 8l4 4-4 4',
+		unnest: 'M18 12H6M10 8l-4 4 4 4'
 	};
 
 	let { name }: { name: keyof typeof paths } = $props();

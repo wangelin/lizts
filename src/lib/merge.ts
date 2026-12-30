@@ -2,7 +2,6 @@ import { isThing, sum } from './amount';
 import type { Parsed, ParsedItem } from './parse';
 
 export type Item = ParsedItem & { id: string; done: boolean; /** Ihopfälld, bara för rubriker. */ collapsed?: boolean };
-export type Group = { heading?: Item; items: Item[] };
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 export const toItem = (item: ParsedItem): Item => ({ ...item, id: newId(), done: item.done ?? false });
@@ -27,29 +26,26 @@ function sharedName(a: string, b: string) {
 	if (isPluralOf(y, x)) return b;
 }
 
-/** Delar upp listan efter rubrikerna. Den första gruppen är det som står utanför dem. */
-export function groupsOf(items: Item[]) {
-	const groups: Group[] = [{ items: [] }];
-	for (const item of items) {
-		if (item.heading) groups.push({ heading: item, items: [] });
-		else groups.at(-1)!.items.push(item);
-	}
-	return groups;
-}
+const SEPARATOR = '\n';
+const keyOf = (path: string[]) => path.map((name) => normalize(name) + SEPARATOR).join('');
 
-/** Rubriken varje rad står under, tom om ingen. */
+/** Gruppen varje rad står i, som en nyckel. Tom utanför grupperna. */
 function sections(items: Item[]) {
-	let current = '';
-	return items.map((item) => (item.heading ? (current = normalize(item.text)) : current));
+	let path: string[] = [];
+	return items.map((item) => {
+		if (item.heading) path = item.level ? [...path.slice(0, 1), item.text] : [item.text];
+		return keyOf(path);
+	});
 }
 
 function absorb(items: Item[], incoming: ParsedItem, section: string, counts: boolean) {
 	const under = sections(items);
 	const rows = items.map((_, i) => i);
+	const related = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
 	// Samma sak under två olika rubriker är två saker, t.ex. pass under Anna och Olle.
 	const order = [
 		...rows.filter((i) => under[i] === section),
-		...rows.filter((i) => under[i] !== section && (!under[i] || !section))
+		...rows.filter((i) => under[i] !== section && related(under[i], section))
 	];
 	for (const i of order) {
 		const item = items[i];
@@ -69,39 +65,47 @@ function absorb(items: Item[], incoming: ParsedItem, section: string, counts: bo
 
 /**
  * Lägger in saker i listan. Det som redan finns räknas upp i stället för att dubbleras.
- * Saker utan egen rubrik hamnar under `target`, eller före alla rubriker. Utan `counts` tas
+ * Saker utan egen rubrik hamnar i gruppen `target`, eller före alla grupper. Utan `counts` tas
  * dubbletter bort utan att räknas, om inget antal står utskrivet.
  */
 export function merge(
 	items: Item[],
 	{ title, items: incoming }: Parsed,
-	{ target = '', counts = true }: { target?: string; counts?: boolean } = {}
+	{ target = [], counts = true }: { target?: string[]; counts?: boolean } = {}
 ) {
-	const groups: { heading: string; items: ParsedItem[] }[] = [];
-	const known = items.some((item) => item.heading && normalize(item.text) === normalize(title));
-	// Den andra listans titel behövs inte, om den inte är en rubrik här eller det enda som skrevs.
-	groups.push({ heading: known || incoming.length === 0 ? title : target, items: [] });
+	// Den andra listans titel behövs inte, om den inte är en grupp här eller det enda som skrevs.
+	const known = title && (incoming.length === 0 || sections(items).includes(keyOf([title])));
+	const groups: { path: string[]; items: ParsedItem[] }[] = [
+		{ path: known ? [title] : target, items: [] }
+	];
 	for (const item of incoming) {
-		if (item.heading) groups.push({ heading: item.text, items: [] });
-		else groups.at(-1)!.items.push(item);
+		const { path } = groups.at(-1)!;
+		if (!item.heading) groups.at(-1)!.items.push(item);
+		else groups.push({ path: item.level ? [...path.slice(0, 1), item.text] : [item.text], items: [] });
+	}
+
+	/** Ser till att gruppen finns, och gruppen den i sin tur ligger i. */
+	function ensure(path: string[]) {
+		path.forEach((text, depth) => {
+			const under = sections(items);
+			if (under.includes(keyOf(path.slice(0, depth + 1)))) return;
+			const parent = keyOf(path.slice(0, depth));
+			const end = depth ? under.findLastIndex((key) => key.startsWith(parent)) + 1 : items.length;
+			items.splice(end, 0, toItem({ text, heading: true, ...(depth && { level: 1 }) }));
+		});
 	}
 
 	let added = 0;
 	let merged = 0;
-	for (const group of groups) {
-		const section = normalize(group.heading);
-		const ensureHeading = () => {
-			if (section && !sections(items).includes(section)) {
-				items.push(toItem({ text: group.heading, heading: true }));
-			}
-		};
-		if (group.items.length === 0 && group.heading !== target) ensureHeading();
-		for (const item of group.items) {
+	for (const { path, items: wanted } of groups) {
+		const section = keyOf(path);
+		if (wanted.length === 0) ensure(path);
+		for (const item of wanted) {
 			if (absorb(items, item, section, counts)) {
 				merged++;
 				continue;
 			}
-			ensureHeading();
+			ensure(path);
 			items.splice(sections(items).lastIndexOf(section) + 1, 0, toItem(item));
 			added++;
 		}
