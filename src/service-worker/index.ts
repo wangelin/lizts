@@ -8,7 +8,14 @@ const scope = self.registration.scope;
 const url = (path: string) => new URL(path.replace(/^\//, ''), scope).href;
 
 self.addEventListener('install', (event) => {
-	const files = [scope, ...[...immutable, ...assets].map(({ path }) => url(path))];
+	const files = [
+		...immutable.map(({ path }) => url(path)),
+		// GitHub Pages låter webbläsaren cacha i tio minuter. Utan reload kan den nya versionen
+		// spara den gamla startsidan och fastna där.
+		...[scope, ...assets.map(({ path }) => url(path))].map(
+			(href) => new Request(href, { cache: 'reload' })
+		)
+	];
 	event.waitUntil(
 		caches
 			.open(CACHE)
