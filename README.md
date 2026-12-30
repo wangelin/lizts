@@ -1,0 +1,19 @@
+# Lizts
+
+Klistra in ett sms och få en lista att bocka av: https://wangelin.github.io/lizts/
+
+Allt körs i webbläsaren. Listorna sparas i `localStorage` och skickas aldrig någonstans.
+
+```sh
+npm install
+npm run dev     # utveckla
+npm test        # tester för texttolkningen
+npm run check   # typkontroll
+npm run build   # statisk sajt i build/
+```
+
+- `src/lib/parse.ts` gör om text till en lista. Tolkas ett sms fel: lägg till det i `parse.test.ts` och justera där.
+- `src/lib/lists.svelte.ts` sparar listorna.
+- `src/service-worker/` gör att sidan fungerar utan täckning.
+
+Varje push till `main` publiceras på GitHub Pages via `.github/workflows/deploy.yml`.

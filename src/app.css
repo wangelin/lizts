@@ -1,0 +1,102 @@
+/* Kollegieblock: linjerat papper, röd marginal och blå kulspetspenna. */
+:root {
+	color-scheme: light dark;
+	--paper: light-dark(#fbfcff, #12162a);
+	--field: light-dark(#ffffff, #1a1f38);
+	--ink: light-dark(#1b2340, #e8ebfa);
+	--faded: light-dark(#5b6484, #a0a8c8);
+	--rule: light-dark(#d9dff1, #2b3254);
+	--margin: light-dark(#ee9aa6, #8d4656);
+	--pen: light-dark(#2b3fd0, #9aa8ff);
+	--on-pen: light-dark(#ffffff, #12162a);
+	--gutter: 3.75rem;
+	--edge: max(1.25rem, env(safe-area-inset-left));
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--paper);
+	color: var(--ink);
+	font: 1.125rem/1.4 'Bricolage Grotesque Variable', system-ui, sans-serif;
+	-webkit-text-size-adjust: 100%;
+	-webkit-tap-highlight-color: transparent;
+}
+
+main {
+	max-width: 36rem;
+	min-height: 100dvh;
+	margin: 0 auto;
+	padding: max(1.25rem, env(safe-area-inset-top)) 0 calc(3rem + env(safe-area-inset-bottom));
+}
+
+h1,
+h2,
+p,
+ul {
+	margin: 0;
+	padding: 0;
+}
+
+ul {
+	list-style: none;
+}
+
+button,
+input,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+a {
+	color: var(--pen);
+}
+
+:focus-visible {
+	outline: 3px solid var(--pen);
+	outline-offset: 2px;
+}
+
+.button {
+	min-height: 3.25rem;
+	padding: 0.5rem 1.5rem;
+	border: 0;
+	border-radius: 0.5rem;
+	background: var(--pen);
+	color: var(--on-pen);
+	font-weight: 650;
+	cursor: pointer;
+}
+
+.quiet {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	padding: 0 0.25rem;
+	border: 0;
+	background: none;
+	color: var(--pen);
+	font-size: 1rem;
+	font-weight: 550;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.quiet:hover {
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.notice {
+	margin: 0 var(--edge) 1rem;
+	padding: 0.75rem 1rem;
+	border-left: 4px solid var(--margin);
+	background: var(--field);
+	font-size: 1rem;
+}
