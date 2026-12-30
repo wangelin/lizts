@@ -1,4 +1,6 @@
-export type ParsedItem = { text: string; done?: boolean; heading?: boolean };
+import { splitAmount, TASK_VERB, type Counted } from './amount';
+
+export type ParsedItem = Counted & { done?: boolean; heading?: boolean };
 export type Parsed = { title: string; items: ParsedItem[] };
 
 // "[14:22, 2026-03-12] Anna: mjölk", så som WhatsApp m.fl. kopierar meddelanden.
@@ -25,9 +27,6 @@ const POLITE =
 
 const SHOP =
 	/^(?:(?:hej|hallå)[\s,]+)?(?:(?:vi|jag) behöver(?: köpa)?|glöm inte(?: att)?(?: (?:köpa?|handla))?|köpa?(?: hem)?|handla(?: hem)?|ta med(?: dig)?)\s*:?\s+/i;
-
-const TASK_VERB =
-	/^(?:köpa?|hämta|ring|ringa|boka|betala|lämna|fixa|städa|tvätta|handla|maila|mejla|skicka|diska|mata|gå|åka?|byta?|laga|vattna)\s/i;
 
 // Komma och semikolon, men inte i "1,5 l" och inte inuti parenteser.
 const COMMA = /\s*(?:;|(?<!\d),|,(?!\d))(?![^()]*\))\s*/;
@@ -91,6 +90,12 @@ function splitSentence(sentence: string, alone: boolean): { parts: string[]; sho
 const capitalize = (text: string) =>
 	/^\w+:\/\//.test(text) ? text : text.charAt(0).toLocaleUpperCase('sv') + text.slice(1);
 
+/** Skiljer antalet från namnet, som får stor bokstav. */
+export function named(input: string): Counted {
+	const { text, ...amount } = splitAmount(input.trim());
+	return { text: capitalize(text), ...amount };
+}
+
 export function parse(input: string): Parsed {
 	const lines = input
 		.replace(/[\u200B\u200E\u200F\u2060\uFEFF]/g, '')
@@ -150,5 +155,5 @@ export function parse(input: string): Parsed {
 	const wanted = items.filter((item) => item.heading || !isNoise(item.text));
 	const kept = wanted.some((item) => !item.heading) ? wanted : items;
 
-	return { title, items: kept.map((item) => ({ ...item, text: capitalize(item.text) })) };
+	return { title, items: kept.map((item) => (item.heading ? item : { ...item, ...named(item.text) })) };
 }

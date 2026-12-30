@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { lists, progress, type List } from '#lib/lists.svelte.ts';
+	import { amountLabel, label, step } from '#lib/amount.ts';
+	import Icon from '#lib/Icon.svelte';
+	import { countable, lists, progress, type List } from '#lib/lists.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { params }: PageProps = $props();
@@ -12,28 +14,36 @@
 	let editing = $state(false);
 	let extra = $state('');
 	let copied = $state(false);
+	let hint = $state('');
+	let addField = $state<HTMLInputElement>();
 
-	function onsubmit(event: SubmitEvent) {
+	const canRead = typeof navigator.clipboard?.readText === 'function';
+
+	async function onsubmit(event: SubmitEvent) {
 		event.preventDefault();
-		if (list && lists.add(list, extra)) extra = '';
+		if (!list) return;
+		hint = '';
+		if (extra.trim()) {
+			if (lists.add(list, extra)) extra = '';
+			return;
+		}
+		if (!canRead) return;
+		try {
+			if (!lists.add(list, await navigator.clipboard.readText())) {
+				hint = 'Det finns ingen text att klistra in. Kopiera listan först.';
+			}
+		} catch {
+			hint = 'Webbläsaren gav inte tillgång till urklipp. Håll fingret i fältet och välj Klistra in.';
+		}
 	}
 
-	// Ett enradsfält slår ihop raderna, så flera inklistrade rader tas om hand här.
+	// Inklistrat var som helst på sidan slås ihop med listan. I ett fält gäller det bara flera rader,
+	// så att det går att klistra in ett enstaka ord.
 	function onpaste(event: ClipboardEvent) {
 		const text = event.clipboardData?.getData('text/plain') ?? '';
-		if (extra.trim() || !text.trim().includes('\n') || !list) return;
+		const field = event.target instanceof HTMLInputElement && event.target.type !== 'checkbox';
+		if (!list || (field && (event.target !== addField || extra.trim() || !text.trim().includes('\n')))) return;
 		if (lists.add(list, text)) event.preventDefault();
-	}
-
-	function removeItem(list: List, id: string) {
-		list.items = list.items.filter((item) => item.id !== id);
-		lists.save();
-	}
-
-	function finishEditing(list: List) {
-		list.items = list.items.filter((item) => item.text.trim());
-		lists.save();
-		editing = false;
 	}
 
 	function uncheckAll(list: List) {
@@ -45,7 +55,7 @@
 		const left = list.items.filter((item) => !item.done);
 		const text = [
 			`${list.title}:`,
-			...left.map((item) => (item.heading ? `${item.text}:` : `- ${item.text}`))
+			...left.map((item) => (item.heading ? `${item.text}:` : `- ${label(item)}`))
 		].join('\n');
 		try {
 			if (navigator.share) {
@@ -68,10 +78,12 @@
 
 <svelte:head><title>{list?.title || 'Listan finns inte'} – Lizts</title></svelte:head>
 
+<svelte:window {onpaste} />
+
 <nav>
 	<a class="quiet" href={resolve('/')}>← Alla listor</a>
 	{#if list}
-		<button class="quiet" onclick={() => (editing ? finishEditing(list) : (editing = true))}>
+		<button class="quiet" onclick={() => (editing = !editing)}>
 			{editing ? 'Klar' : 'Ändra'}
 		</button>
 	{/if}
@@ -104,17 +116,17 @@
 				<li class={{ heading: item.heading }}>
 					{#if editing}
 						<button
-							class="delete"
+							class="icon delete"
 							aria-label="Ta bort {item.text}"
-							onclick={() => removeItem(list, item.id)}
+							onclick={() => lists.removeItem(list, item)}
 						>
-							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+							<Icon name="remove" />
 						</button>
 						<input
 							class="edit"
 							aria-label={item.heading ? 'Rubrik' : 'Sak på listan'}
-							bind:value={item.text}
-							oninput={() => lists.save()}
+							value={label(item)}
+							onchange={(event) => lists.rename(list, item, event.currentTarget.value)}
 						/>
 					{:else if item.heading}
 						<h2>{item.text}</h2>
@@ -123,6 +135,35 @@
 							<input type="checkbox" bind:checked={item.done} onchange={() => lists.save()} />
 							<span class="text"><span class="strike">{item.text}</span></span>
 						</label>
+						<div class="amount">
+							{#if countable(item) && step(item, -1)}
+								<button
+									class="icon"
+									aria-label="Minska {item.text}"
+									onclick={() => lists.step(list, item, -1)}
+								>
+									<Icon name="less" />
+								</button>
+							{:else}
+								<button
+									class="icon"
+									aria-label="Ta bort {item.text}"
+									onclick={() => lists.removeItem(list, item)}
+								>
+									<Icon name="remove" />
+								</button>
+							{/if}
+							{#if item.amount !== undefined}<span class="number">{amountLabel(item)}</span>{/if}
+							{#if countable(item)}
+								<button
+									class="icon"
+									aria-label="Öka {item.text}"
+									onclick={() => lists.step(list, item, 1)}
+								>
+									<Icon name="more" />
+								</button>
+							{/if}
+						</div>
 					{/if}
 				</li>
 			{/each}
@@ -135,10 +176,25 @@
 				enterkeyhint="done"
 				autocomplete="off"
 				bind:value={extra}
-				{onpaste}
+				bind:this={addField}
 			/>
-			{#if extra.trim()}<button class="quiet">Lägg till</button>{/if}
+			{#if extra.trim()}
+				<button class="quiet">Lägg till</button>
+			{:else if canRead}
+				<button class="quiet">Klistra in</button>
+			{/if}
 		</form>
+	</div>
+
+	<div class="toast" role="status">
+		{#if lists.undo?.id === list.id}
+			<p class="notice undo">
+				<span>{lists.undo.message}</span>
+				<button class="quiet" onclick={() => lists.undoChange()}>Ångra</button>
+			</p>
+		{:else if hint}
+			<p class="notice">{hint}</p>
+		{/if}
 	</div>
 
 	<footer>
@@ -247,7 +303,8 @@
 
 	.text {
 		min-width: 0;
-		padding: 0.75rem var(--edge) 0.75rem 1rem;
+		padding: 0.75rem 0.25rem 0.75rem 1rem;
+		hyphens: auto;
 		overflow-wrap: anywhere;
 	}
 
@@ -298,26 +355,34 @@
 	}
 
 	.delete {
-		display: grid;
-		place-items: center;
-		flex: none;
 		width: var(--gutter);
-		border: 0;
-		background: none;
-		color: var(--faded);
-		cursor: pointer;
 	}
 
-	.delete:focus-visible {
-		outline-offset: -3px;
+	.amount {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		flex: none;
+		padding-right: calc(var(--edge) - 0.75rem);
 	}
 
-	.delete svg {
-		width: 1.5rem;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2.5;
-		stroke-linecap: round;
+	.number {
+		min-width: 1.5rem;
+		text-align: center;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* Följer med längst ner, så att Ångra syns även i en lång lista. */
+	.toast {
+		position: sticky;
+		bottom: calc(0.75rem + env(safe-area-inset-bottom));
+		margin-top: 0.75rem;
+	}
+
+	.toast .notice {
+		margin-bottom: 0;
+		box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.18);
 	}
 
 	form {

@@ -9,18 +9,22 @@ const url = (path: string) => new URL(path.replace(/^\//, ''), scope).href;
 
 self.addEventListener('install', (event) => {
 	const files = [scope, ...[...immutable, ...assets].map(({ path }) => url(path))];
-	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(files)));
+	event.waitUntil(
+		caches
+			.open(CACHE)
+			.then((cache) => cache.addAll(files))
+			// Ta över direkt, så att en ny version syns nästa gång sidan laddas.
+			.then(() => self.skipWaiting())
+	);
 });
 
 self.addEventListener('activate', (event) => {
 	event.waitUntil(
 		caches
 			.keys()
-			.then((keys) =>
-				Promise.all(
-					keys.filter((key) => key.startsWith('lizts-') && key !== CACHE).map((key) => caches.delete(key))
-				)
-			)
+			// Förra versionen sparas, eftersom sidor som redan är öppna kan behöva dess filer.
+			.then((keys) => keys.filter((key) => key.startsWith('lizts-') && key !== CACHE).slice(0, -1))
+			.then((old) => Promise.all(old.map((key) => caches.delete(key))))
 	);
 });
 
@@ -33,6 +37,7 @@ self.addEventListener('fetch', (event) => {
 		caches
 			.open(CACHE)
 			.then((cache) => cache.match(key))
+			.then((hit) => hit ?? caches.match(key))
 			.then((hit) => hit ?? fetch(request))
 	);
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { label } from './amount';
 import { parse } from './parse';
 
-const texts = (input: string) => parse(input).items.map((item) => item.text);
+const texts = (input: string) => parse(input).items.map(label);
 
 describe('en sak per rad', () => {
 	it('delar på radbrytningar och hoppar över tomma rader', () => {
@@ -12,7 +13,7 @@ describe('en sak per rad', () => {
 			'Mjölk', 'Ägg', 'Bröd', 'Smör', 'Ost', 'Kaffe', 'Te'
 		]);
 		expect(texts('2 mjölk\n1.5 l grädde\n1,5 kg potatis\n3 st lök')).toEqual([
-			'2 mjölk', '1.5 l grädde', '1,5 kg potatis', '3 st lök'
+			'2 Mjölk', '1,5 l Grädde', '1,5 kg Potatis', '3 Lök'
 		]);
 	});
 	it('behåller redan avbockat', () => {
@@ -20,7 +21,7 @@ describe('en sak per rad', () => {
 	});
 	it('delar inte sysslor eller tillägg i onödan', () => {
 		expect(texts('salt och peppar\n2 lök, hackad\nHämta paket')).toEqual([
-			'Salt och peppar', '2 lök, hackad', 'Hämta paket'
+			'Salt och peppar', '2 Lök, hackad', 'Hämta paket'
 		]);
 		expect(texts('Köp mjölk\nHandla present\nRing mormor')).toEqual([
 			'Köp mjölk', 'Handla present', 'Ring mormor'
@@ -64,7 +65,7 @@ describe('löpande sms', () => {
 			items: [{ text: 'Mjölk' }, { text: 'Ägg' }, { text: 'Bröd' }]
 		});
 		expect(texts('Hej gumman, kan du köpa mjölk och 1,5 kg potatis på vägen hem?')).toEqual([
-			'Mjölk', '1,5 kg potatis på vägen hem'
+			'Mjölk', '1,5 kg Potatis på vägen hem'
 		]);
 		expect(texts('Vi behöver blöjor, våtservetter och välling. Tack så mycket! ❤️')).toEqual([
 			'Blöjor', 'Våtservetter', 'Välling'

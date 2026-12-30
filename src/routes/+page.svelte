@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import Icon from '#lib/Icon.svelte';
 	import { lists, progress } from '#lib/lists.svelte.ts';
 
 	let text = $state('');
@@ -72,7 +73,7 @@
 </form>
 
 {#if lists.removed}
-	<p class="notice removed" role="status">
+	<p class="notice undo" role="status">
 		<span>”{lists.removed.list.title}” är raderad.</span>
 		<button class="quiet" onclick={() => lists.undoRemove()}>Ångra</button>
 	</p>
@@ -87,8 +88,13 @@
 				<li>
 					<a href={resolve('/l/[id]', { id: list.id })}>
 						<span class="title">{list.title}</span>
-						<span class="count">{done === total ? 'Klar' : `${done} av ${total}`}</span>
+						<span class="count">
+							{total === 0 ? 'Tom' : done === total ? 'Klar' : `${done} av ${total}`}
+						</span>
 					</a>
+					<button class="icon" aria-label="Radera {list.title}" onclick={() => lists.remove(list)}>
+						<Icon name="remove" />
+					</button>
 				</li>
 			{/each}
 		</ul>
@@ -145,14 +151,6 @@
 		font-size: 1rem;
 	}
 
-	.removed {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		padding-block: 0.25rem;
-	}
-
 	section {
 		margin-top: 1rem;
 	}
@@ -164,6 +162,9 @@
 	}
 
 	li {
+		display: flex;
+		align-items: center;
+		padding-right: calc(var(--edge) - 0.75rem);
 		border-top: 1px solid var(--rule);
 	}
 
@@ -175,9 +176,11 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		flex: 1;
 		gap: 1rem;
+		min-width: 0;
 		min-height: 3.5rem;
-		padding: 0.5rem var(--edge);
+		padding: 0.5rem 0.25rem 0.5rem var(--edge);
 		color: inherit;
 		text-decoration: none;
 	}
