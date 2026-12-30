@@ -7,9 +7,11 @@
 	import { emojiFor } from '#lib/emoji.ts';
 	import { allItems, groupsOf, type Group } from '#lib/groups.ts';
 	import Icon from '#lib/Icon.svelte';
+	import { codeOf } from '#lib/code.ts';
 	import { encode } from '#lib/link.ts';
-	import { countsItems, lists, progress, type List } from '#lib/lists.svelte.ts';
+	import { countsItems, isUnsent, lists, progress, type List } from '#lib/lists.svelte.ts';
 	import type { Item } from '#lib/merge.ts';
+	import { openLink } from '#lib/open-link.ts';
 	import type { PageProps } from './$types';
 
 	let { params }: PageProps = $props();
@@ -31,7 +33,8 @@
 	function onpaste(event: ClipboardEvent) {
 		const field = event.target instanceof HTMLInputElement && event.target.type !== 'checkbox';
 		if (!list || field) return;
-		if (lists.add(list, event.clipboardData?.getData('text/plain') ?? '')) event.preventDefault();
+		const pasted = event.clipboardData?.getData('text/plain') ?? '';
+		if (openLink(pasted) || lists.add(list, pasted)) event.preventDefault();
 	}
 
 	function toggleEditing() {
@@ -68,10 +71,13 @@
 	async function share(list: List, what: 'left' | 'all' | 'link') {
 		try {
 			// Det efter # skickas aldrig till någon server, så listan syns bara för den som får länken.
-			const data: ShareData =
-				what === 'link'
-					? { title: list.title, url: `${location.origin}${location.pathname}#/d/${await encode(list)}` }
-					: { text: asText(list, what) };
+			const linked = what === 'link' ? lists.forLink(list) : undefined;
+			const data: ShareData = linked
+				? {
+						text: `${list.title} (${codeOf(list.id)})`,
+						url: `${location.origin}${location.pathname}#/d/${await encode(linked)}`
+					}
+				: { text: asText(list, what === 'left' ? 'left' : 'all') };
 			if (navigator.share) {
 				await navigator.share(data);
 			} else {
@@ -79,6 +85,7 @@
 				copied = what;
 				setTimeout(() => (copied = undefined), 2000);
 			}
+			if (linked) lists.markSent(list, linked);
 		} catch {
 			// Delningen avbröts.
 		}
@@ -210,6 +217,14 @@
 				{count.done} av {count.total} avbockade
 			{/if}
 		</p>
+		{#if list.sent !== undefined}
+			<div class="shared">
+				<span>{codeOf(list.id)}</span>
+				{#if !editing && isUnsent(list)}
+					<button class="quiet" onclick={() => share(list, 'link')}>Skicka ändringarna</button>
+				{/if}
+			</div>
+		{/if}
 	</header>
 
 	{#if editing}
@@ -228,7 +243,9 @@
 		{:else if lists.undo?.id === list.id}
 			<p class="notice undo">
 				<span>{lists.undo.message}</span>
-				<button class="quiet" onclick={() => lists.undoChange()}>Ångra</button>
+				{#if lists.undo.items}
+					<button class="quiet" onclick={() => lists.undoChange()}>Ångra</button>
+				{/if}
 			</p>
 		{:else if hint}
 			<p class="notice">{hint}</p>
@@ -281,6 +298,20 @@
 
 	header {
 		padding: 0.5rem var(--edge) 1.25rem;
+	}
+
+	.shared {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 2.75rem;
+		color: var(--faded);
+		font-size: 1rem;
+	}
+
+	.shared .quiet {
+		margin-left: -0.25rem;
 	}
 
 	header p {

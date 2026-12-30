@@ -1,12 +1,20 @@
 import { isThing, sum } from './amount';
 import type { Parsed, ParsedItem } from './parse';
 
-export type Item = ParsedItem & { id: string; done: boolean; /** Ihopfälld, bara för rubriker. */ collapsed?: boolean };
+export type Item = ParsedItem & {
+	id: string;
+	done: boolean;
+	/** Ihopfälld, bara för rubriker och bara i den här telefonen. */
+	collapsed?: boolean;
+	/** När innehållet respektive bocken ändrades senast, se sync.ts. */
+	at?: number;
+	doneAt?: number;
+};
 
-export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+export const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
 export const toItem = (item: ParsedItem): Item => ({ ...item, id: newId(), done: item.done ?? false });
 
-const normalize = (text: string) =>
+export const normalize = (text: string) =>
 	text.toLocaleLowerCase('sv').replace(/\s+/g, ' ').replace(/[\s.,!]+$/, '').trim();
 
 /** Tomat/tomater, gurka/gurkor, bulle/bullar, äpple/äpplen. */
@@ -30,7 +38,7 @@ const SEPARATOR = '\n';
 const keyOf = (path: string[]) => path.map((name) => normalize(name) + SEPARATOR).join('');
 
 /** Gruppen varje rad står i, som en nyckel. Tom utanför grupperna. */
-function sections(items: Item[]) {
+export function sections(items: Item[]) {
 	let path: string[] = [];
 	return items.map((item) => {
 		if (item.heading) path = item.level ? [...path.slice(0, 1), item.text] : [item.text];

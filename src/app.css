@@ -123,6 +123,7 @@ a {
 }
 
 .undo {
+	min-height: 3.25rem;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;

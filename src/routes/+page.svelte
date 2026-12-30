@@ -3,7 +3,10 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/Icon.svelte';
-	import { lists, progress } from '#lib/lists.svelte.ts';
+	import { codeOf } from '#lib/code.ts';
+	import { linkIn } from '#lib/link.ts';
+	import { isUnsent, lists, progress, type List } from '#lib/lists.svelte.ts';
+	import { openLink } from '#lib/open-link.ts';
 
 	let text = $state('');
 	let hint = $state('');
@@ -11,6 +14,7 @@
 	const canRead = typeof navigator.clipboard?.readText === 'function';
 
 	function open(source: string) {
+		if (openLink(source)) return true;
 		const id = lists.create(source);
 		if (!id) return false;
 		lists.removed = undefined;
@@ -40,14 +44,18 @@
 		}
 	}
 
+	const dateOf = (list: List) =>
+		new Date(list.created).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' });
+
 	onMount(() => {
 		// Text som delats till den installerade appen, se share_target i manifestet.
 		const shared = new URLSearchParams(location.search);
 		const source = ['title', 'text', 'url'].map((key) => shared.get(key)).filter(Boolean).join('\n');
 		if (!location.search) return;
-		const id = source && lists.create(source);
+		const data = linkIn(source);
+		const id = !data && source && lists.create(source);
 		// Byt adress helt, annars skapas listan igen när sidan laddas om.
-		location.replace(location.pathname + (id ? resolve('/l/[id]', { id }) : ''));
+		location.replace(location.pathname + (data ? resolve('/d/[data]', { data }) : id ? resolve('/l/[id]', { id }) : ''));
 	});
 </script>
 
@@ -87,7 +95,12 @@
 				{const { done, total } = $derived(progress(list))}
 				<li>
 					<a href={resolve('/l/[id]', { id: list.id })}>
-						<span class="title">{list.title}</span>
+						<span class="title">
+							{list.title}
+							<small>
+								{dateOf(list)}{#if list.sent !== undefined}, {codeOf(list.id)}{/if}{#if isUnsent(list)}, inte skickad{/if}
+							</small>
+						</span>
 						<span class="count">
 							{total === 0 ? 'Tom' : done === total ? 'Klar' : `${done} av ${total}`}
 						</span>
@@ -196,6 +209,12 @@
 	.title {
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+
+	small {
+		display: block;
+		color: var(--faded);
+		font-size: 0.9375rem;
 	}
 
 	.count {

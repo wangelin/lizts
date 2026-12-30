@@ -20,6 +20,7 @@ npm run build   # statisk sajt i build/
 - `src/lib/groups.ts` sköter grupper, undergrupper och ordning. `EditSheet.svelte` är ändra-läget.
 - `src/lib/lists.svelte.ts` sparar listorna.
 - `src/lib/link.ts` packar en hel lista i en länk.
+- `src/lib/sync.ts` för ihop två kopior av samma lista när en länk skickas fram och tillbaka.
 - `src/service-worker/` gör att sidan fungerar utan täckning.
 
 Varje push till `main` publiceras på GitHub Pages via `.github/workflows/deploy.yml`.

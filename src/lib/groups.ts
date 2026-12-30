@@ -47,7 +47,7 @@ export function pathOf(items: Item[], id: string) {
 }
 
 /** Den första rubriken kan inte vara en undergrupp, för då finns inget att ligga under. */
-function tidy(items: Item[]) {
+export function tidy(items: Item[]) {
 	const first = items.findIndex((item) => item.heading);
 	return items.map((item, i) => (i === first && item.level ? { ...item, level: undefined } : item));
 }

@@ -1,20 +1,10 @@
 import { isThing, label, step } from './amount';
 import { allItems, blockOf, dissolve, dropTargets, groupsOf, pathOf, reorder, toggleLevel, type Group } from './groups';
 import { merge, newId, toItem, type Item } from './merge';
-import type { Linked } from './link';
 import { named, parse, type ParsedItem } from './parse';
+import { describe, printOf, stamp, sync, type List, type Synced } from './sync';
 
-export type List = {
-	id: string;
-	title: string;
-	created: number;
-	source: string;
-	items: Item[];
-	/** Om antal går att ändra. Bestäms av innehållet tills det valts i listan. */
-	counts?: boolean;
-	/** Innehållet i länken som listan kom från, så att samma länk inte ger flera kopior. */
-	origin?: string;
-};
+export type { List };
 
 const KEY = 'lizts';
 
@@ -40,14 +30,18 @@ class Lists {
 	/** Senast raderade listan, så att det går att ångra. */
 	removed = $state<{ list: List; index: number }>();
 	/** Senaste ändringen i en lista, så att den går att ångra. */
-	undo = $state<{ id: string; message: string; items: Item[]; source: string }>();
+	undo = $state<{ id: string; message: string; items?: Item[]; source?: string }>();
 	/** Sant om webbläsaren vägrar spara, t.ex. när lagringen är full eller avstängd. */
 	failed = $state(false);
+	/** Listorna som de såg ut när de sparades senast, för att se vad som ändrats. */
+	private saved = this.copies();
 
 	constructor() {
 		// Håll flera öppna flikar i takt.
 		window.addEventListener('storage', (event) => {
-			if (event.key === KEY || event.key === null) this.all = read();
+			if (event.key !== KEY && event.key !== null) return;
+			this.all = read();
+			this.saved = this.copies();
 		});
 	}
 
@@ -56,7 +50,17 @@ class Lists {
 		this.persist();
 	}
 
+	private copies() {
+		return new Map(($state.snapshot(this.all) as List[]).map((list) => [list.id, list]));
+	}
+
 	private persist() {
+		const now = Math.floor(Date.now() / 1000);
+		for (const list of this.all) {
+			const before = this.saved.get(list.id);
+			if (before) stamp(before, list, now);
+		}
+		this.saved = this.copies();
 		try {
 			localStorage.setItem(KEY, JSON.stringify(this.all));
 			this.failed = false;
@@ -77,7 +81,7 @@ class Lists {
 		merge(items, parsed, { counts: countsItems(parsed) });
 		const now = new Date();
 		const date = now.toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' });
-		const id = newId();
+		const id = newId() + newId();
 		this.all.unshift({
 			id,
 			title: parsed.title || `Lista ${date}`,
@@ -89,21 +93,50 @@ class Lists {
 		return id;
 	}
 
-	/** Sparar en egen kopia av en lista från en länk och ger dess id. */
-	receive(origin: string, { id: sender, title, items }: Linked) {
-		const existing = this.find(sender) ?? this.all.find((list) => list.origin === origin);
-		if (existing) return existing.id;
-		const id = newId();
-		this.all.unshift({
-			id,
-			title,
-			created: Date.now(),
-			source: '',
-			items: items.map((item) => ({ ...item, id: newId() })),
-			origin
-		});
+	/** Tar emot en lista från en länk: ny första gången, sedan kompletteras den som finns. */
+	receive(linked: Synced) {
+		// Egna länkar av det första slaget, som bara blev kopior.
+		const own = this.find(linked.id.replace(/-kopia$/, ''));
+		if (own && own.id !== linked.id) return own.id;
+
+		const { id } = linked;
+		const sent = printOf(linked);
+		const existing = this.find(id);
+		let message = 'Listan är sparad. Skicka tillbaka den som länk när du ändrat något.';
+		if (existing) {
+			const before = $state.snapshot(existing) as List;
+			const collapsed = new Set(before.items.filter((item) => item.collapsed).map((item) => item.id));
+			const merged = sync(before, linked);
+			merged.items = merged.items.map((item) => ({ ...item, collapsed: collapsed.has(item.id) || undefined }));
+			Object.assign(existing, merged, { sent });
+			this.reveal(existing, before.items);
+			const changes = describe(before, merged);
+			message = changes ? `Uppdaterad: ${changes}.` : 'Inget nytt i länken.';
+		} else {
+			this.all.unshift({ ...linked, source: '', sent });
+		}
+		// Tiderna kommer från den som gjorde ändringarna och ska inte sättas om här.
+		this.saved.set(id, $state.snapshot(this.find(id)!) as List);
 		this.save();
+		this.undo = { id, message };
 		return id;
+	}
+
+	/** Gör listan redo att skickas som länk och ger det som ska in i den. */
+	forLink(list: List) {
+		if (list.sent === undefined) {
+			// Ingen annan har sett listan, så långa id från äldre versioner kan bytas mot korta.
+			for (const item of list.items) if (item.id.length > 8) item.id = newId();
+			list.sent = '';
+			this.saved.set(list.id, $state.snapshot(list) as List);
+			this.save();
+		}
+		return $state.snapshot(list) as List;
+	}
+
+	markSent(list: List, sent: List) {
+		list.sent = printOf(sent);
+		this.persist();
 	}
 
 	add(list: List, text: string, group?: Item) {
@@ -246,9 +279,9 @@ class Lists {
 
 	undoChange() {
 		const list = this.undo && this.find(this.undo.id);
-		if (!list) return;
-		list.items = this.undo!.items;
-		list.source = this.undo!.source;
+		if (!list || !this.undo?.items) return;
+		list.items = this.undo.items;
+		list.source = this.undo.source ?? '';
 		this.save();
 	}
 
@@ -284,6 +317,9 @@ export function countsItems(list: { title: string; items: ParsedItem[]; counts?:
 		items.filter(isThing).length * 2 > items.length
 	);
 }
+
+/** Har listan ändrats sedan den andra såg den? */
+export const isUnsent = (list: List) => list.sent !== undefined && list.sent !== printOf(list);
 
 export function progress(list: { items: Item[] }) {
 	const items = list.items.filter((item) => !item.heading);

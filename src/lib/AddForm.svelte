@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { lists, type List } from './lists.svelte.ts';
 	import type { Item } from './merge';
+	import { openLink } from './open-link';
 
 	let {
 		list,
@@ -27,12 +28,13 @@
 		event.preventDefault();
 		hint = '';
 		if (text.trim()) {
-			if (lists.add(list, text, group)) text = '';
+			if (openLink(text) || lists.add(list, text, group)) text = '';
 			return;
 		}
 		if (!canRead) return;
 		try {
-			if (!lists.add(list, await navigator.clipboard.readText(), group)) {
+			const pasted = await navigator.clipboard.readText();
+			if (!openLink(pasted) && !lists.add(list, pasted, group)) {
 				hint = 'Det finns ingen text att klistra in. Kopiera listan först.';
 			}
 		} catch {
@@ -43,6 +45,7 @@
 	// Ett enradsfält slår ihop raderna, så flera rader läggs till direkt i stället.
 	function onpaste(event: ClipboardEvent) {
 		const pasted = event.clipboardData?.getData('text/plain') ?? '';
+		if (openLink(pasted)) return event.preventDefault();
 		if (text.trim() || !pasted.trim().includes('\n')) return;
 		if (lists.add(list, pasted, group)) event.preventDefault();
 	}

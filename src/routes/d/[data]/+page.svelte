@@ -13,7 +13,7 @@
 		const { data } = params;
 		decode(data).then((linked) => {
 			if (!linked) broken = true;
-			else goto(resolve('/l/[id]', { id: lists.receive(data, linked) }), { replace: true });
+			else goto(resolve('/l/[id]', { id: lists.receive(linked) }), { replace: true });
 		});
 	});
 </script>
