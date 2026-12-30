@@ -7,6 +7,7 @@ import { describe, printOf, stamp, sync, type List, type Synced } from './sync';
 export type { List };
 
 const KEY = 'lizts';
+const HIDE_KEY = 'lizts-hide-done';
 
 function read(): List[] {
 	try {
@@ -25,6 +26,14 @@ function read(): List[] {
 	}
 }
 
+function readHideDone() {
+	try {
+		return localStorage.getItem(HIDE_KEY) === '1';
+	} catch {
+		return false;
+	}
+}
+
 class Lists {
 	all = $state<List[]>(read());
 	/** Senast raderade listan, så att det går att ångra. */
@@ -33,6 +42,8 @@ class Lists {
 	undo = $state<{ id: string; message: string; items?: Item[]; source?: string }>();
 	/** Sant om webbläsaren vägrar spara, t.ex. när lagringen är full eller avstängd. */
 	failed = $state(false);
+	/** Om det avbockade döljs. Gäller alla listor, så att det inte behöver väljas för varje nytt sms. */
+	hideDone = $state(readHideDone());
 	private asked = false;
 	/** Listorna som de såg ut när de sparades senast, för att se vad som ändrats. */
 	private saved = this.copies();
@@ -75,6 +86,15 @@ class Lists {
 			this.failed = false;
 		} catch {
 			this.failed = true;
+		}
+	}
+
+	toggleHideDone() {
+		this.hideDone = !this.hideDone;
+		try {
+			localStorage.setItem(HIDE_KEY, this.hideDone ? '1' : '0');
+		} catch {
+			// Då gäller valet tills sidan stängs.
 		}
 	}
 

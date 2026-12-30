@@ -84,6 +84,38 @@ test('markera alla och avmarkera alla går att ångra', async ({ phone }) => {
 	await expect(checked).toHaveCount(0);
 });
 
+test('det avbockade går att dölja, och det gäller även nästa lista', async ({ phone }) => {
+	await phone.write('mjölk\nägg\nFrukt:\näpple\npäron');
+	await phone.thing('Mjölk').click();
+	await phone.button('Dölj avbockade').click();
+	await phone.shows(['Ägg', 'FRUKT', 'Äpple', 'Päron']);
+	// Ett feltryck går att ta tillbaka innan raden försvinner.
+	await phone.thing('Ägg').click();
+	await phone.thing('Ägg').click();
+	await phone.thing('Äpple').click();
+	await phone.shows(['Ägg', 'FRUKT', '✓ Äpple', 'Päron']);
+	await phone.shows(['Ägg', 'FRUKT', 'Päron']);
+	// En färdig grupp försvinner helt, och en vara som behövs igen syns.
+	await phone.thing('Päron').click();
+	await phone.shows(['Ägg']);
+	await phone.add('mjölk');
+	await phone.shows(['Ägg', 'Mjölk']);
+	await phone.page.reload();
+	await phone.shows(['Ägg', 'Mjölk']);
+	await phone.button('Visa avbockade').click();
+	await expect(phone.page.locator('.sheet :checked')).toHaveCount(3);
+
+	await phone.button('Dölj avbockade').click();
+	await phone.write('ris\nte');
+	await phone.thing('Te').click();
+	await phone.shows(['Ris']);
+	await phone.button('Markera alla').click();
+	await phone.says('Allt är avbockat.');
+	await phone.shows([]);
+	await phone.button('Ångra').click();
+	await phone.shows(['Ris']);
+});
+
 test('en raderad lista går att få tillbaka', async ({ phone }) => {
 	await phone.write('Packlista\npass\nladdare');
 	await phone.home();

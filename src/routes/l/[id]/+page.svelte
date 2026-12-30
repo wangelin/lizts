@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AddForm from '#lib/AddForm.svelte';
@@ -28,6 +30,25 @@
 	let selected = $state<string[]>([]);
 	let copied = $state<'left' | 'all' | 'link'>();
 	let hint = $state('');
+	/** Nyss avbockade saker, som syns en stund till fast det avbockade döljs. */
+	let lingering = $state<string[]>([]);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	const isShown = (item: Item) => !lists.hideDone || !item.done || lingering.includes(item.id);
+	/** En grupp döljs när allt i den är avbockat, men inte om den är tom eller håller på att fyllas på. */
+	const isGroupShown = (group: Group) => {
+		const items = allItems(group);
+		return !items.length || items.some(isShown) || group.heading?.id === addingTo;
+	};
+
+	function check(item: Item) {
+		lists.save();
+		if (!lists.hideDone) return;
+		// Bockar man av flera i rad försvinner de tillsammans, så att raderna inte flyttar sig under fingret.
+		if (item.done) lingering.push(item.id);
+		clearTimeout(timer);
+		timer = setTimeout(() => (lingering = []), 1200);
+	}
 
 	// Inklistrat var som helst på sidan slås ihop med listan. Textfälten sköter sig själva.
 	function onpaste(event: ClipboardEvent) {
@@ -129,8 +150,8 @@
 	{/if}
 	{#if !heading?.collapsed}
 		<ul class={{ sub: heading?.level }}>
-			{#each items as item (item.id)}
-				<li class="row">{@render checkRow(list, item)}</li>
+			{#each items.filter(isShown) as item (item.id)}
+				<li class="row" out:slide={{ duration: lists.hideDone && !prefersReducedMotion.current ? 180 : 0 }}>{@render checkRow(list, item)}</li>
 			{/each}
 		</ul>
 		{#if !heading}
@@ -138,7 +159,7 @@
 		{:else if addingTo === heading.id}
 			<AddForm {list} group={heading} bind:hint />
 		{/if}
-		{#each subgroups as subgroup (subgroup.heading!.id)}
+		{#each subgroups.filter(isGroupShown) as subgroup (subgroup.heading!.id)}
 			{@render section(list, subgroup)}
 		{/each}
 	{/if}
@@ -147,7 +168,7 @@
 {#snippet checkRow(list: List, item: Item)}
 	{const emoji = $derived(emojiFor(item.text))}
 	<label>
-		<input type="checkbox" bind:checked={item.done} onchange={() => lists.save()} />
+		<input type="checkbox" bind:checked={item.done} onchange={() => check(item)} />
 		<span class="text">
 			<span class="strike">{item.text}</span>
 			{#if emoji}<span class="emoji" aria-hidden="true">{emoji}</span>{/if}
@@ -210,13 +231,20 @@
 		{:else}
 			<h1 class="title">{list.title}</h1>
 		{/if}
-		<p role="status">
-			{#if count.total && count.done === count.total}
-				Allt är avbockat.
-			{:else}
-				{count.done} av {count.total} avbockade
+		<div class="status">
+			<p role="status">
+				{#if count.total && count.done === count.total}
+					Allt är avbockat.
+				{:else}
+					{count.done} av {count.total} avbockade
+				{/if}
+			</p>
+			{#if !editing && (count.done || lists.hideDone)}
+				<button class="quiet" onclick={() => lists.toggleHideDone()}>
+					{lists.hideDone ? 'Visa avbockade' : 'Dölj avbockade'}
+				</button>
 			{/if}
-		</p>
+		</div>
 		{#if list.sent !== undefined}
 			<div class="shared">
 				<span>{codeOf(list.id)}</span>
@@ -231,7 +259,7 @@
 		<EditSheet {list} bind:selected bind:newGroup />
 	{:else}
 		<div class="sheet">
-			{#each groups as group (group.heading?.id ?? '')}
+			{#each groups.filter((group) => !group.heading || isGroupShown(group)) as group (group.heading?.id ?? '')}
 				{@render section(list, group)}
 			{/each}
 		</div>
@@ -298,6 +326,14 @@
 
 	header {
 		padding: 0.5rem var(--edge) 1.25rem;
+	}
+
+	.status {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 2.75rem;
 	}
 
 	.shared {
