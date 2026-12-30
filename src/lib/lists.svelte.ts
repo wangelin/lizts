@@ -112,7 +112,8 @@ class Lists {
 		const before = this.snapshot(list);
 		const { added, merged } = merge(list.items, parsed, {
 			target: group && pathOf(list.items, group.id).map((heading) => heading.text),
-			counts: countsItems(list)
+			counts: countsItems(list),
+			name: list.title
 		});
 		this.reveal(list, before.items);
 		if (added + merged > 1) list.source = `${list.source}\n\n${text.trim()}`.trim();

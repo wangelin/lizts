@@ -111,6 +111,20 @@ describe('slå ihop listor', () => {
 			'Olle', '> Kläder', '2 Strumpor', '2 Tröjor'
 		]);
 	});
+	it('blandar inte ihop listans namn med en grupp', () => {
+		const text = 'Mat:\n2 mjölk\n\nMat > Grillkväll:\n4 korvar\n\nKom ihåg:\nring mormor';
+		const show = (items: Item[]) => items.map((item) => (item.level ? '> ' : '') + label(item));
+		const own = ['2 Mjölk', 'Grillkväll', '4 Korvar', 'Kom ihåg', 'Ring mormor'];
+		expect(show(mergeAll(text).items)).toEqual(own);
+		// Finns gruppen Mat redan hör det hemma där.
+		expect(show(mergeAll('Helgen:\nsnus\nMat:\nmjölk', text).items)).toEqual([
+			'Snus', 'Mat', '3 Mjölk', '> Grillkväll', '4 Korvar', 'Kom ihåg', 'Ring mormor'
+		]);
+		// Samma text en gång till, eller bara en del av den, in i listan Mat.
+		const { items } = mergeAll(text);
+		merge(items, parse('Mat > Grillkväll:\n2 korvar\nMat:\nost'), { name: 'Mat' });
+		expect(show(items)).toEqual(['2 Mjölk', 'Ost', 'Grillkväll', '6 Korvar', 'Kom ihåg', 'Ring mormor']);
+	});
 	it('lägger till i en vald grupp', () => {
 		const { items } = mergeAll('mjölk\nFrukt:\näpplen\nBad:\ntvål');
 		merge(items, parse('äpple\npäron'), { target: ['Frukt'] });

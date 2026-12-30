@@ -28,7 +28,7 @@ const THINGS = `
 🥦 broccoli blomkål
 🍆 aubergine
 🥑 avokado avocado
-🌽 majs
+🌽 majs majskolv
 🍄 svamp champinjon
 🌶️ chili
 🌿 persilja dill basilika koriander timjan krydda

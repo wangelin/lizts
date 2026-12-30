@@ -8,7 +8,7 @@ bröd limpa fralla baguette tortilla pitabröd knäckebröd korvbröd kex skorpa
 kött köttfärs färs korv falukorv bacon skinka salami leverpastej kyckling biff fläskfilé kotlett kebab
 fisk lax torsk sill tonfisk räka kräfta kaviar makrill
 potatis lök vitlök purjolök morot tomat gurka paprika sallad ruccola spenat broccoli blomkål vitkål kål zucchini
-squash aubergine avokado majs ärta böna lins kikärta svamp champinjon selleri palsternacka rödbeta sparris
+squash aubergine avokado majs majskolv ärta böna lins kikärta svamp champinjon selleri palsternacka rödbeta sparris
 ingefära chili persilja dill basilika koriander gräslök timjan rosmarin
 äpple päron banan apelsin citron lime clementin mandarin vindruva druva melon mango ananas kiwi persika nektarin
 plommon passionsfrukt jordgubbe hallon blåbär lingon bär avocado granatäpple frukt

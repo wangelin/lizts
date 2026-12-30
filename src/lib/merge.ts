@@ -66,22 +66,30 @@ function absorb(items: Item[], incoming: ParsedItem, section: string, counts: bo
 /**
  * Lägger in saker i listan. Det som redan finns räknas upp i stället för att dubbleras.
  * Saker utan egen rubrik hamnar i gruppen `target`, eller före alla grupper. Utan `counts` tas
- * dubbletter bort utan att räknas, om inget antal står utskrivet.
+ * dubbletter bort utan att räknas, om inget antal står utskrivet. `name` är listans egen titel.
  */
 export function merge(
 	items: Item[],
 	{ title, items: incoming }: Parsed,
-	{ target = [], counts = true }: { target?: string[]; counts?: boolean } = {}
+	{ target = [], counts = true, name = '' }: { target?: string[]; counts?: boolean; name?: string } = {}
 ) {
 	// Den andra listans titel behövs inte, om den inte är en grupp här eller det enda som skrevs.
-	const known = title && (incoming.length === 0 || sections(items).includes(keyOf([title])));
-	const groups: { path: string[]; items: ParsedItem[] }[] = [
-		{ path: known ? [title] : target, items: [] }
-	];
+	const existing = new Set(sections(items));
+	const known = title && (incoming.length === 0 || existing.has(keyOf([title])));
+	const root = known ? [title] : target;
+	const groups: { path: string[]; items: ParsedItem[] }[] = [{ path: root, items: [] }];
+
+	/** I en lista som heter Mat är "Mat > Grillkväll" gruppen Grillkväll, inte en grupp Mat i Mat. */
+	const isList = (text: string) =>
+		!existing.has(keyOf([text])) && [title, name].some((own) => own && normalize(own) === normalize(text));
+	let parent = root.slice(0, 1);
 	for (const item of incoming) {
-		const { path } = groups.at(-1)!;
 		if (!item.heading) groups.at(-1)!.items.push(item);
-		else groups.push({ path: item.level ? [...path.slice(0, 1), item.text] : [item.text], items: [] });
+		else if (item.level) groups.push({ path: [...parent, item.text], items: [] });
+		else {
+			parent = isList(item.text) ? root.slice(0, 1) : [item.text];
+			groups.push({ path: isList(item.text) ? root : parent, items: [] });
+		}
 	}
 
 	/** Ser till att gruppen finns, och gruppen den i sin tur ligger i. */
