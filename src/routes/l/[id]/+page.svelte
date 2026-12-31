@@ -17,6 +17,7 @@
 	import type { Item } from '#lib/merge.ts';
 	import Notice from '#lib/Notice.svelte';
 	import { openLink } from '#lib/open-link.ts';
+	import { canSort } from '#lib/sort.ts';
 	import type { PageProps } from './$types';
 
 	let { params }: PageProps = $props();
@@ -24,6 +25,7 @@
 	const list = $derived(lists.find(params.id));
 	const count = $derived(list ? progress(list) : { done: 0, total: 0 });
 	const counts = $derived(!!list && countsItems(list));
+	const sortable = $derived(!!list && canSort(list.items));
 	const groups = $derived(groupsOf(list?.items ?? []));
 
 	let editing = $state(false);
@@ -243,6 +245,11 @@
 					{count.done} av {count.total} avbockade
 				{/if}
 			</p>
+			{#if !editing && sortable}
+				<button class="quiet" onclick={() => lists.sort(list)}>
+					<span aria-hidden="true">✨&nbsp;</span>Magisk sortering
+				</button>
+			{/if}
 			{#if !editing && (count.done || lists.hideDone)}
 				<button class="quiet" onclick={() => lists.toggleHideDone()}>
 					{lists.hideDone ? 'Visa avbockade' : 'Dölj avbockade'}
@@ -279,7 +286,7 @@
 					message={lists.undo.message}
 					onundo={lists.undo.items && (() => lists.undoChange())}
 					onclose={() => (lists.undo = undefined)}
-					seconds={10}
+					seconds={lists.undo.stays ? undefined : 10}
 				/>
 			{/key}
 		{:else if hint}
@@ -340,6 +347,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
+		column-gap: 1rem;
 		min-height: 2.75rem;
 	}
 

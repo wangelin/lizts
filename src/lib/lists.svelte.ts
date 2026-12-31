@@ -2,6 +2,7 @@ import { isThing, label, step } from './amount';
 import { allItems, blockOf, dissolve, dropTargets, groupsOf, pathOf, reorder, toggleLevel, type Group } from './groups';
 import { merge, newId, toItem, type Item } from './merge';
 import { named, parse, type ParsedItem } from './parse';
+import { sortForStore } from './sort';
 import { describe, printOf, stamp, sync, type List, type Synced } from './sync';
 
 export type { List };
@@ -39,7 +40,7 @@ class Lists {
 	/** Senast raderade listan, så att det går att ångra. */
 	removed = $state<{ list: List; index: number }>();
 	/** Senaste ändringen i en lista, så att den går att ångra. */
-	undo = $state<{ id: string; message: string; items?: Item[]; source?: string }>();
+	undo = $state<{ id: string; message: string; items?: Item[]; source?: string; stays?: boolean }>();
 	/** Sant om webbläsaren vägrar spara, t.ex. när lagringen är full eller avstängd. */
 	failed = $state(false);
 	/** Om det avbockade döljs. Gäller alla listor, så att det inte behöver väljas för varje nytt sms. */
@@ -297,6 +298,15 @@ class Lists {
 	toggle(heading: Item) {
 		heading.collapsed = !heading.collapsed;
 		this.persist();
+	}
+
+	/** Lägger varorna i butikens ordning. Rutan ligger kvar, för det tar en stund att se om det blev bra. */
+	sort(list: List) {
+		const before = this.snapshot(list);
+		const { items, unknown } = sortForStore(before.items);
+		this.replace(list, items, '');
+		const rest = unknown === 1 ? 'En sak känns inte igen och ligger överst.' : `${unknown} saker känns inte igen och ligger överst.`;
+		this.undo = { ...before, message: `Sorterad efter butiken.${unknown ? ` ${rest}` : ''}`, stays: true };
 	}
 
 	setAll(list: List, done: boolean) {

@@ -19,6 +19,8 @@ npm run build      # statisk sajt i build/
 - `src/lib/amount.ts` tolkar och räknar med antal och enheter.
 - `src/lib/merge.ts` slår ihop listor.
 - `src/lib/groups.ts` sköter grupper, undergrupper och ordning. `EditSheet.svelte` är ändra-läget.
+- `src/lib/aisles.ts` är registret över butikens avdelningar och varor. Hamnar en vara fel: skriv in den där den hör hemma.
+- `src/lib/sort.ts` är den magiska sorteringen.
 - `src/lib/lists.svelte.ts` sparar listorna.
 - `src/lib/link.ts` packar en hel lista i en länk.
 - `src/lib/sync.ts` för ihop två kopior av samma lista när en länk skickas fram och tillbaka.
