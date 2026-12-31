@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import Advanced from '#lib/Advanced.svelte';
+	import Settings from '#lib/Settings.svelte';
 	import AddForm from '#lib/AddForm.svelte';
 	import { amountLabel, isThing, label, step } from '#lib/amount.ts';
 	import EditSheet from '#lib/EditSheet.svelte';
@@ -35,7 +36,7 @@
 	let selected = $state<string[]>([]);
 	let copied = $state<'left' | 'all' | 'link'>();
 	let hint = $state('');
-	/** Nyss avbockade saker, som syns en stund till fast det avbockade döljs. */
+	/** Saker som nyss bockats av eller tillbaka. De ligger kvar en stund innan de döljs eller flyttas. */
 	let lingering = $state<string[]>([]);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -43,14 +44,31 @@
 	/** En grupp döljs när allt i den är avbockat, men inte om den är tom eller håller på att fyllas på. */
 	const isGroupShown = (group: Group) => {
 		const items = allItems(group);
-		return !items.length || items.some(isShown) || group.heading?.id === addingTo;
+		return !group.heading || !items.length || items.some(isShown) || group.heading.id === addingTo;
 	};
+
+	const isLast = (item: Item) => item.done !== lingering.includes(item.id);
+	const isGroupLast = (group: Group) => {
+		const items = allItems(group);
+		return !!group.heading && items.length > 0 && items.every(isLast);
+	};
+
+	/** Bara det som visas ändras, inte listan, så det som bockas tillbaka hamnar där det låg. */
+	function arrange<T>(all: T[], shown: (one: T) => boolean, last: (one: T) => boolean) {
+		const visible = all.filter(shown);
+		if (!lists.doneLast) return visible;
+		return [...visible.filter((one) => !last(one)), ...visible.filter(last)];
+	}
+
+	const moving = (duration: number) => ({ duration: prefersReducedMotion.current ? 0 : duration });
 
 	function check(item: Item) {
 		lists.save();
-		if (!lists.hideDone) return;
-		// Bockar man av flera i rad försvinner de tillsammans, så att raderna inte flyttar sig under fingret.
-		if (item.done) lingering.push(item.id);
+		if (!lists.hideDone && !lists.doneLast) return;
+		// Bockar man av flera i rad flyttas de tillsammans, så att raderna inte rör sig under fingret.
+		lingering = lingering.includes(item.id)
+			? lingering.filter((id) => id !== item.id)
+			: [...lingering, item.id];
 		clearTimeout(timer);
 		timer = setTimeout(() => (lingering = []), 1200);
 	}
@@ -130,6 +148,13 @@
 	</button>
 {/snippet}
 
+{#snippet setting(name: string, on: boolean, toggle: () => void)}
+	<label class="setting">
+		<input type="checkbox" checked={on} onchange={toggle} />
+		{name}
+	</label>
+{/snippet}
+
 {#snippet section(list: List, group: Group)}
 	{const { heading, items, subgroups } = $derived(group)}
 	{#if heading}
@@ -156,8 +181,10 @@
 	{/if}
 	{#if !heading?.collapsed}
 		<ul class={{ sub: heading?.level }}>
-			{#each items.filter(isShown) as item (item.id)}
-				<li class="row" out:slide={{ duration: lists.hideDone && !prefersReducedMotion.current ? 180 : 0 }}>{@render checkRow(list, item)}</li>
+			{#each arrange(items, isShown, isLast) as item (item.id)}
+				<li class="row" animate:flip={moving(200)} out:slide={moving(lists.hideDone ? 180 : 0)}>
+					{@render checkRow(list, item)}
+				</li>
 			{/each}
 		</ul>
 		{#if !heading}
@@ -165,7 +192,7 @@
 		{:else if addingTo === heading.id}
 			<AddForm {list} group={heading} bind:hint />
 		{/if}
-		{#each subgroups.filter(isGroupShown) as subgroup (subgroup.heading!.id)}
+		{#each arrange(subgroups, isGroupShown, isGroupLast) as subgroup (subgroup.heading!.id)}
 			{@render section(list, subgroup)}
 		{/each}
 	{/if}
@@ -250,11 +277,6 @@
 					<span aria-hidden="true">✨&nbsp;</span>Magisk sortering
 				</button>
 			{/if}
-			{#if !editing && (count.done || lists.hideDone)}
-				<button class="quiet" onclick={() => lists.toggleHideDone()}>
-					{lists.hideDone ? 'Visa avbockade' : 'Dölj avbockade'}
-				</button>
-			{/if}
 		</div>
 		{#if list.sent !== undefined}
 			<div class="shared">
@@ -270,7 +292,7 @@
 		<EditSheet {list} bind:selected bind:newGroup />
 	{:else}
 		<div class="sheet">
-			{#each groups.filter((group) => !group.heading || isGroupShown(group)) as group (group.heading?.id ?? '')}
+			{#each arrange(groups, isGroupShown, isGroupLast) as group (group.heading?.id ?? '')}
 				{@render section(list, group)}
 			{/each}
 		</div>
@@ -315,15 +337,15 @@
 		{/if}
 	</footer>
 
-	<Advanced>
-		<button class="quiet" onclick={() => lists.toggleCounts(list)}>
-			{counts ? 'Dölj plus och minus' : 'Visa plus och minus'}
-		</button>
+	<Settings>
+		{@render setting('Dölj avbockade', lists.hideDone, () => lists.toggleSetting('hideDone'))}
+		{@render setting('Avbockat längst ned', lists.doneLast, () => lists.toggleSetting('doneLast'))}
+		{@render setting('Visa plus och minus', counts, () => lists.toggleCounts(list))}
 		{#if list.source}
 			<h2 class="source">Texten du klistrade in</h2>
 			<p class="source">{list.source}</p>
 		{/if}
-	</Advanced>
+	</Settings>
 {:else}
 	<header>
 		<h1 class="title">Listan finns inte</h1>
@@ -385,6 +407,15 @@
 		flex: 1;
 		min-width: 0;
 		cursor: pointer;
+	}
+
+	.setting {
+		grid-template-columns: auto 1fr;
+		gap: 0.75rem;
+		width: fit-content;
+		min-height: 2.75rem;
+		padding: 0 0.25rem;
+		color: var(--ink);
 	}
 
 	label:has(:focus-visible) {

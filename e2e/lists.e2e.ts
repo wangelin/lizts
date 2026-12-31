@@ -66,10 +66,12 @@ test('en lista med saker att komma ihåg har inga antal', async ({ phone }) => {
 	await expect(phone.page.locator('h1')).toHaveText('Kom ihåg');
 	await phone.shows(['Ringa banken', 'Boka tandläkare', 'Förnya passet', 'Gratta mamma']);
 	await expect(phone.page.locator('[aria-label^="Öka"]')).toHaveCount(0);
-	await expect(phone.button('Visa plus och minus')).toBeHidden();
-	await phone.advanced();
-	await phone.button('Visa plus och minus').click();
-	await expect(phone.button('Dölj plus och minus')).toBeVisible();
+	await expect(phone.setting('Visa plus och minus')).toBeHidden();
+	await phone.openSettings();
+	await phone.setting('Visa plus och minus').click();
+	await expect(phone.setting('Visa plus och minus')).toBeChecked();
+	await phone.add('passfoto');
+	await expect(phone.button('Öka Passfoto')).toBeVisible();
 });
 
 test('markera alla och avmarkera alla går att ångra', async ({ phone }) => {
@@ -88,7 +90,8 @@ test('markera alla och avmarkera alla går att ångra', async ({ phone }) => {
 test('det avbockade går att dölja, och det gäller även nästa lista', async ({ phone }) => {
 	await phone.write('mjölk\nägg\nFrukt:\näpple\npäron');
 	await phone.thing('Mjölk').click();
-	await phone.button('Dölj avbockade').click();
+	await phone.openSettings();
+	await phone.setting('Dölj avbockade').check();
 	await phone.shows(['Ägg', 'FRUKT', 'Äpple', 'Päron']);
 	// Ett feltryck går att ta tillbaka innan raden försvinner.
 	await phone.thing('Ägg').click();
@@ -103,10 +106,11 @@ test('det avbockade går att dölja, och det gäller även nästa lista', async 
 	await phone.shows(['Ägg', 'Mjölk']);
 	await phone.page.reload();
 	await phone.shows(['Ägg', 'Mjölk']);
-	await phone.button('Visa avbockade').click();
+	await phone.openSettings();
+	await phone.setting('Dölj avbockade').uncheck();
 	await expect(phone.page.locator('.sheet :checked')).toHaveCount(3);
 
-	await phone.button('Dölj avbockade').click();
+	await phone.setting('Dölj avbockade').check();
 	await phone.write('ris\nte');
 	await phone.thing('Te').click();
 	await phone.shows(['Ris']);
@@ -115,6 +119,26 @@ test('det avbockade går att dölja, och det gäller även nästa lista', async 
 	await phone.shows([]);
 	await phone.button('Ångra').click();
 	await phone.shows(['Ris']);
+});
+
+test('det avbockade kan hamna längst ned, utan att listan ändras', async ({ phone }) => {
+	await phone.write('mjölk\nägg\nbröd\nFrukt:\näpple\nKött:\nkorv\nbiff');
+	await phone.openSettings();
+	await phone.setting('Avbockat längst ned').check();
+	const order = await phone.order();
+	await phone.thing('Mjölk').click();
+	await phone.thing('Äpple').click();
+	await phone.thing('Korv').click();
+	// Raderna rör sig inte förrän man pausar.
+	await phone.shows(['✓ Mjölk', 'Ägg', 'Bröd', 'FRUKT', '✓ Äpple', 'KÖTT', '✓ Korv', 'Biff']);
+	const sorted = ['Ägg', 'Bröd', '✓ Mjölk', 'KÖTT', 'Biff', '✓ Korv', 'FRUKT', '✓ Äpple'];
+	await phone.shows(sorted);
+	expect(await phone.order()).toBe(order);
+	await phone.page.reload();
+	await phone.shows(sorted);
+	// Bockas en sak tillbaka hamnar den där den låg.
+	await phone.thing('Mjölk').click();
+	await phone.shows(['Mjölk', 'Ägg', 'Bröd', 'KÖTT', 'Biff', '✓ Korv', 'FRUKT', '✓ Äpple']);
 });
 
 test('ångra-rutan går att stänga och försvinner annars av sig själv', async ({ phone }) => {

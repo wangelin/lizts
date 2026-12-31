@@ -7,7 +7,7 @@ async function backup(phone: Phone) {
 	await phone.page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: () => false }));
 	const download = phone.page.waitForEvent('download');
 	await expect(phone.button('Säkerhetskopiera alla')).toBeHidden();
-	await phone.advanced();
+	await phone.openSettings();
 	await phone.button('Säkerhetskopiera alla').click();
 	const file = await download;
 	return { name: file.suggestedFilename(), mimeType: 'text/plain', buffer: await readFile(await file.path()) };
@@ -24,7 +24,7 @@ test('alla listor går att få tillbaka på en tom telefon', async ({ phone, oth
 	expect(file.name).toMatch(/^lizts-\d{4}-\d\d-\d\d\.txt$/);
 
 	const empty = await otherPhone();
-	await empty.advanced();
+	await empty.openSettings();
 	await expect(empty.button('Säkerhetskopiera alla')).toHaveCount(0);
 	await restore(empty, file);
 	await empty.says('2 listor är återställda.');
@@ -40,7 +40,7 @@ test('en gammal kopia tar inte bort det som är nyare', async ({ phone }) => {
 	await phone.add('ost');
 	await phone.button('Öka Mjölk').click();
 	await phone.home();
-	await phone.advanced();
+	await phone.openSettings();
 	await restore(phone, file);
 	await phone.says('1 lista är återställd.');
 	expect(await phone.stored()).toHaveLength(1);
@@ -51,7 +51,7 @@ test('en gammal kopia tar inte bort det som är nyare', async ({ phone }) => {
 test('en annan fil ändrar ingenting', async ({ phone }) => {
 	await phone.write('mjölk\nbröd');
 	await phone.home();
-	await phone.advanced();
+	await phone.openSettings();
 	const before = await phone.stored();
 	await restore(phone, { name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('mjölk') });
 	await phone.says('Det där är ingen säkerhetskopia från Lizts.');

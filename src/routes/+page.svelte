@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/Icon.svelte';
-	import Advanced from '#lib/Advanced.svelte';
+	import Settings from '#lib/Settings.svelte';
 	import Notice from '#lib/Notice.svelte';
 	import { backupFile, readBackup } from '#lib/backup.ts';
 	import { canRead, pastedText, readClipboard } from '#lib/clipboard.ts';
@@ -155,7 +155,7 @@
 	</section>
 {/if}
 
-<Advanced>
+<Settings>
 	<div class="backup">
 		{#if lists.all.length}
 			<button class="quiet" onclick={backup}>Säkerhetskopiera alla</button>
@@ -166,7 +166,7 @@
 		</label>
 	</div>
 	<p role="status">{backupHint}</p>
-</Advanced>
+</Settings>
 
 <style>
 	h1 {

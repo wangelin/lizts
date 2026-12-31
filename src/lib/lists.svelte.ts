@@ -8,7 +8,9 @@ import { describe, printOf, stamp, sync, type List, type Synced } from './sync';
 export type { List };
 
 const KEY = 'lizts';
-const HIDE_KEY = 'lizts-hide-done';
+/** Inställningar som gäller alla listor i den här telefonen. */
+const SETTINGS = { hideDone: 'lizts-hide-done', doneLast: 'lizts-done-last' };
+type Setting = keyof typeof SETTINGS;
 
 function read(): List[] {
 	try {
@@ -27,9 +29,9 @@ function read(): List[] {
 	}
 }
 
-function readHideDone() {
+function readSetting(name: Setting) {
 	try {
-		return localStorage.getItem(HIDE_KEY) === '1';
+		return localStorage.getItem(SETTINGS[name]) === '1';
 	} catch {
 		return false;
 	}
@@ -43,8 +45,9 @@ class Lists {
 	undo = $state<{ id: string; message: string; items?: Item[]; source?: string; stays?: boolean }>();
 	/** Sant om webbläsaren vägrar spara, t.ex. när lagringen är full eller avstängd. */
 	failed = $state(false);
-	/** Om det avbockade döljs. Gäller alla listor, så att det inte behöver väljas för varje nytt sms. */
-	hideDone = $state(readHideDone());
+	/** Hur det avbockade visas. Gäller alla listor, så att det inte behöver väljas för varje nytt sms. */
+	hideDone = $state(readSetting('hideDone'));
+	doneLast = $state(readSetting('doneLast'));
 	private asked = false;
 	/** Listorna som de såg ut när de sparades senast, för att se vad som ändrats. */
 	private saved = this.copies();
@@ -90,10 +93,10 @@ class Lists {
 		}
 	}
 
-	toggleHideDone() {
-		this.hideDone = !this.hideDone;
+	toggleSetting(name: Setting) {
+		this[name] = !this[name];
 		try {
-			localStorage.setItem(HIDE_KEY, this.hideDone ? '1' : '0');
+			localStorage.setItem(SETTINGS[name], this[name] ? '1' : '0');
 		} catch {
 			// Då gäller valet tills sidan stängs.
 		}

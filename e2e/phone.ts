@@ -36,7 +36,9 @@ export class Phone {
 	}
 
 	/** Fäller ut det som sällan behövs. */
-	advanced = () => this.page.getByText('Avancerat', { exact: true }).click();
+	openSettings = () => this.page.getByText('Inställningar', { exact: true }).click();
+
+	setting = (name: string) => this.page.getByRole('checkbox', { name, exact: true });
 
 	copy = (text: string) => this.page.evaluate((text) => navigator.clipboard.writeText(text), text);
 

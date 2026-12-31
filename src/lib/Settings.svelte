@@ -6,7 +6,7 @@
 
 <!-- Sådant som sällan behövs, så att det inte är i vägen. -->
 <details>
-	<summary>Avancerat</summary>
+	<summary>Inställningar</summary>
 	{@render children()}
 </details>
 

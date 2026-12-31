@@ -2,7 +2,7 @@
 
 Klistra in ett sms och få en lista att bocka av: https://wangelin.github.io/lizts/
 
-Allt körs i webbläsaren. Listorna sparas i `localStorage` och skickas aldrig till någon server. Under Avancerat på startsidan går det att spara en säkerhetskopia av alla och läsa tillbaka den.
+Allt körs i webbläsaren. Listorna sparas i `localStorage` och skickas aldrig till någon server. Under Inställningar på startsidan går det att spara en säkerhetskopia av alla och läsa tillbaka den.
 
 ```sh
 npm install
