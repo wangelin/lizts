@@ -9,7 +9,7 @@ export type { List };
 
 const KEY = 'lizts';
 /** Inställningar som gäller alla listor i den här telefonen. */
-const SETTINGS = { hideDone: 'lizts-hide-done', doneLast: 'lizts-done-last' };
+const SETTINGS = { hideDone: 'lizts-hide-done', doneLast: 'lizts-done-last', foldDone: 'lizts-fold-done' };
 type Setting = keyof typeof SETTINGS;
 
 function read(): List[] {
@@ -48,6 +48,7 @@ class Lists {
 	/** Hur det avbockade visas. Gäller alla listor, så att det inte behöver väljas för varje nytt sms. */
 	hideDone = $state(readSetting('hideDone'));
 	doneLast = $state(readSetting('doneLast'));
+	foldDone = $state(readSetting('foldDone'));
 	private asked = false;
 	/** Listorna som de såg ut när de sparades senast, för att se vad som ändrats. */
 	private saved = this.copies();

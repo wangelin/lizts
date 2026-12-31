@@ -141,6 +141,58 @@ test('det avbockade kan hamna längst ned, utan att listan ändras', async ({ ph
 	await phone.shows(['Mjölk', 'Ägg', 'Bröd', 'KÖTT', 'Biff', '✓ Korv', 'FRUKT', '✓ Äpple']);
 });
 
+test('klara grupper kan fällas ihop av sig själva', async ({ phone }) => {
+	await phone.write('snus\nFrukt:\näpple\npäron\nKött:\nkorv\nbiff');
+	await phone.thing('Korv').click();
+	await phone.openSettings();
+	await phone.setting('Fäll ihop klara grupper').check();
+	await phone.thing('Äpple').click();
+	await phone.thing('Päron').click();
+	// Gruppen ligger kvar en stund, så att ett feltryck går att ta tillbaka.
+	await expect(phone.fold('Frukt')).toHaveAttribute('aria-expanded', 'true');
+	const folded = ['Snus', 'FRUKT', 'KÖTT', '✓ Korv', 'Biff'];
+	await phone.shows(folded);
+	await expect(phone.fold('Frukt')).toContainText('Klar');
+	await phone.page.reload();
+	await phone.shows(folded);
+
+	// Den går att öppna för hand, och fälls ihop igen nästa gång den blir klar.
+	await phone.fold('Frukt').click();
+	const open = ['Snus', 'FRUKT', '✓ Äpple', '✓ Päron', 'KÖTT', '✓ Korv', 'Biff'];
+	await phone.shows(open);
+	await phone.page.waitForTimeout(1500);
+	await phone.shows(open);
+	await phone.fold('Frukt').click();
+	await phone.shows(folded);
+	await phone.fold('Frukt').click();
+	await phone.thing('Päron').click();
+	await phone.page.waitForTimeout(1500);
+	await phone.shows(['Snus', 'FRUKT', '✓ Äpple', 'Päron', 'KÖTT', '✓ Korv', 'Biff']);
+	await phone.thing('Päron').click();
+	await phone.shows(folded);
+
+	// Behövs något igen öppnas den av sig själv.
+	await phone.button('Lägg till i Frukt').click();
+	await phone.add('kiwi', 'Lägg till i Frukt');
+	await phone.shows(['Snus', 'FRUKT', '✓ Äpple', '✓ Päron', 'Kiwi', 'KÖTT', '✓ Korv', 'Biff']);
+	await phone.button('Markera alla').click();
+	await phone.fold('Kött').click();
+	await phone.button('Avmarkera alla').click();
+	await phone.shows(['Snus', 'FRUKT', 'Äpple', 'Päron', 'Kiwi', 'KÖTT', 'Korv', 'Biff']);
+});
+
+test('en grupp fälls inte ihop förrän undergrupperna också är klara', async ({ phone }) => {
+	await phone.write('Mat > Frukt:\näpple\nMat > Kött:\nkorv\nAnnat:\nsnus');
+	await phone.openSettings();
+	await phone.setting('Fäll ihop klara grupper').check();
+	await phone.thing('Äpple').click();
+	await phone.shows(['MAT', 'FRUKT', 'KÖTT', 'Korv', 'ANNAT', 'Snus']);
+	await phone.thing('Korv').click();
+	await phone.shows(['MAT', 'ANNAT', 'Snus']);
+	await phone.setting('Fäll ihop klara grupper').uncheck();
+	await phone.shows(['MAT', 'FRUKT', '✓ Äpple', 'KÖTT', '✓ Korv', 'ANNAT', 'Snus']);
+});
+
 test('ångra-rutan går att stänga och försvinner annars av sig själv', async ({ phone }) => {
 	const undo = phone.button('Ångra');
 	await phone.write('mjölk\nägg\nbröd');

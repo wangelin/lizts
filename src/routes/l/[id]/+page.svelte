@@ -38,6 +38,8 @@
 	let hint = $state('');
 	/** Saker som nyss bockats av eller tillbaka. De ligger kvar en stund innan de döljs eller flyttas. */
 	let lingering = $state<string[]>([]);
+	/** Klara grupper som fällts ut igen för hand. */
+	let opened = $state<string[]>([]);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const isShown = (item: Item) => !lists.hideDone || !item.done || lingering.includes(item.id);
@@ -53,6 +55,31 @@
 		return !!group.heading && items.length > 0 && items.every(isLast);
 	};
 
+	const isGroupDone = (group: Group) => {
+		const items = allItems(group);
+		return items.length > 0 && items.every((item) => item.done && !lingering.includes(item.id));
+	};
+	const isAddingTo = ({ heading, subgroups }: Group): boolean =>
+		(!!heading && heading.id === addingTo) || subgroups.some(isAddingTo);
+	/** Klara grupper fälls ihop utan att det sparas, så de öppnas av sig själva när något behövs igen. */
+	const isFolded = (group: Group) =>
+		!!group.heading &&
+		(!!group.heading.collapsed ||
+			(lists.foldDone &&
+				isGroupDone(group) &&
+				!opened.includes(group.heading.id) &&
+				!isAddingTo(group)));
+
+	function toggleFold(group: Group) {
+		const heading = group.heading!;
+		const folded = isFolded(group);
+		const folds = lists.foldDone && isGroupDone(group);
+		opened = opened.filter((id) => id !== heading.id);
+		if (folded && folds) opened.push(heading.id);
+		if (!folded && isAddingTo(group)) addingTo = undefined;
+		if (heading.collapsed || !folds) lists.toggle(heading);
+	}
+
 	/** Bara det som visas ändras, inte listan, så det som bockas tillbaka hamnar där det låg. */
 	function arrange<T>(all: T[], shown: (one: T) => boolean, last: (one: T) => boolean) {
 		const visible = all.filter(shown);
@@ -64,13 +91,18 @@
 
 	function check(item: Item) {
 		lists.save();
-		if (!lists.hideDone && !lists.doneLast) return;
+		if (!lists.hideDone && !lists.doneLast && !lists.foldDone) return;
 		// Bockar man av flera i rad flyttas de tillsammans, så att raderna inte rör sig under fingret.
 		lingering = lingering.includes(item.id)
 			? lingering.filter((id) => id !== item.id)
 			: [...lingering, item.id];
 		clearTimeout(timer);
-		timer = setTimeout(() => (lingering = []), 1200);
+		timer = setTimeout(() => {
+			lingering = [];
+			// Behövs något i gruppen igen ska den fällas ihop nästa gång den blir klar.
+			const done = groups.flatMap((group) => [group, ...group.subgroups]).filter(isGroupDone);
+			opened = opened.filter((id) => done.some((group) => group.heading?.id === id));
+		}, 1200);
 	}
 
 	// Inklistrat var som helst på sidan slås ihop med listan. Textfälten sköter sig själva.
@@ -157,12 +189,13 @@
 
 {#snippet section(list: List, group: Group)}
 	{const { heading, items, subgroups } = $derived(group)}
+	{const folded = $derived(isFolded(group))}
 	{#if heading}
 		{const { done, total } = $derived(progress({ items: allItems(group) }))}
 		<div class={['row heading', { sub: heading.level }]}>
 			<h2>
-				<button class="fold" aria-expanded={!heading.collapsed} onclick={() => lists.toggle(heading)}>
-					<span class={['chevron', { open: !heading.collapsed }]}><Icon name="open" /></span>
+				<button class="fold" aria-expanded={!folded} onclick={() => toggleFold(group)}>
+					<span class={['chevron', { open: !folded }]}><Icon name="open" /></span>
 					<span class="name">{heading.text}</span>
 					<span class="count">
 						{total === 0 ? 'Tom' : done === total ? 'Klar' : `${done} av ${total}`}
@@ -179,22 +212,24 @@
 			</button>
 		</div>
 	{/if}
-	{#if !heading?.collapsed}
-		<ul class={{ sub: heading?.level }}>
-			{#each arrange(items, isShown, isLast) as item (item.id)}
-				<li class="row" animate:flip={moving(200)} out:slide={moving(lists.hideDone ? 180 : 0)}>
-					{@render checkRow(list, item)}
-				</li>
+	{#if !folded}
+		<div out:slide={moving(180)}>
+			<ul class={{ sub: heading?.level }}>
+				{#each arrange(items, isShown, isLast) as item (item.id)}
+					<li class="row" animate:flip={moving(200)} out:slide={moving(lists.hideDone ? 180 : 0)}>
+						{@render checkRow(list, item)}
+					</li>
+				{/each}
+			</ul>
+			{#if !heading}
+				<AddForm {list} bind:hint />
+			{:else if addingTo === heading.id}
+				<AddForm {list} group={heading} bind:hint />
+			{/if}
+			{#each arrange(subgroups, isGroupShown, isGroupLast) as subgroup (subgroup.heading!.id)}
+				{@render section(list, subgroup)}
 			{/each}
-		</ul>
-		{#if !heading}
-			<AddForm {list} bind:hint />
-		{:else if addingTo === heading.id}
-			<AddForm {list} group={heading} bind:hint />
-		{/if}
-		{#each arrange(subgroups, isGroupShown, isGroupLast) as subgroup (subgroup.heading!.id)}
-			{@render section(list, subgroup)}
-		{/each}
+		</div>
 	{/if}
 {/snippet}
 
@@ -340,6 +375,7 @@
 	<Settings>
 		{@render setting('Dölj avbockade', lists.hideDone, () => lists.toggleSetting('hideDone'))}
 		{@render setting('Avbockat längst ned', lists.doneLast, () => lists.toggleSetting('doneLast'))}
+		{@render setting('Fäll ihop klara grupper', lists.foldDone, () => lists.toggleSetting('foldDone'))}
 		{@render setting('Visa plus och minus', counts, () => lists.toggleCounts(list))}
 		{#if list.source}
 			<h2 class="source">Texten du klistrade in</h2>
