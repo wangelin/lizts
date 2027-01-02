@@ -16,6 +16,64 @@ test('text utan kommatecken delas upp och får emojis', async ({ phone }) => {
 	await phone.says('3 nya.');
 });
 
+test('en tom lista går att namnge och fylla på', async ({ phone }) => {
+	const title = phone.page.getByLabel('Listans namn');
+	const field = phone.page.getByLabel('Lägg till på listan');
+	await phone.button('Börja med en tom lista').click();
+	await expect(title).toBeFocused();
+	await expect(title).toHaveValue(/^Lista \d/);
+	await phone.says('Listan är tom.');
+	// Det föreslagna namnet är markerat, så det räcker att skriva.
+	await phone.page.keyboard.type('Semester');
+	await phone.page.keyboard.press('Enter');
+	await expect(field).toBeFocused();
+	await phone.page.keyboard.type('pass');
+	await phone.page.keyboard.press('Enter');
+	await expect(phone.page.locator('h1')).toHaveText('Semester');
+	await expect(field).toBeFocused();
+	await phone.page.keyboard.type('solkräm');
+	await phone.page.keyboard.press('Enter');
+	await phone.shows(['Pass', 'Solkräm']);
+	await phone.page.reload();
+	await expect(phone.page.locator('h1')).toHaveText('Semester');
+	await phone.shows(['Pass', 'Solkräm']);
+});
+
+test('tomma listor som aldrig användes samlas inte på hög', async ({ phone }) => {
+	const title = phone.page.getByLabel('Listans namn');
+	await phone.button('Börja med en tom lista').click();
+	await title.fill('Jul');
+	await phone.home();
+	for (let i = 0; i < 3; i++) {
+		await phone.button('Börja med en tom lista').click();
+		await expect(title).toHaveValue(/^Lista \d/);
+		await phone.home();
+	}
+	expect((await phone.stored()).map((list) => list.title)).toEqual([expect.stringMatching(/^Lista \d/), 'Jul']);
+	// Utan namn får listan tillbaka det den hade.
+	await phone.page.getByRole('link', { name: /^Lista \d/ }).click();
+	await expect(title).not.toBeFocused();
+	await title.fill('');
+	await title.blur();
+	await expect(title).toHaveValue(/^Lista \d/);
+});
+
+test('det som klistras in i en tom lista blir som i en ny', async ({ phone }) => {
+	const title = phone.page.getByLabel('Listans namn');
+	await phone.button('Börja med en tom lista').click();
+	await expect(title).toBeFocused();
+	await phone.pasteKey('Packlista\npass\nladdare');
+	await expect(phone.page.locator('h1')).toHaveText('Packlista');
+	await phone.shows(['Pass', 'Laddare']);
+	await phone.button('Ångra').click();
+	await expect(title).toHaveValue(/^Lista \d/);
+	// Har listan fått ett eget namn behåller den det.
+	await title.fill('Handla');
+	await phone.paste('mjölk\nägg');
+	await expect(phone.page.locator('h1')).toHaveText('Handla');
+	await phone.shows(['Mjölk', 'Ägg']);
+});
+
 test('klistra in direkt på startsidan', async ({ phone }) => {
 	await phone.pasteKey('Packlista\npass\nladdare');
 	await expect(phone.page.locator('h1')).toHaveText('Packlista');

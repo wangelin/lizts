@@ -25,6 +25,12 @@
 		return true;
 	}
 
+	function openEmpty() {
+		const id = lists.createEmpty();
+		lists.removed = undefined;
+		goto(resolve('/l/[id]', { id }));
+	}
+
 	// Klistrar man in i en tom ruta, eller var som helst på sidan, blir det en lista direkt.
 	function onpaste(event: ClipboardEvent) {
 		if (text.trim()) return;
@@ -114,6 +120,9 @@
 		<button class="button" disabled={!text.trim()}>Gör en lista</button>
 	{:else}
 		<button class="button">Klistra in</button>
+	{/if}
+	{#if !text.trim()}
+		<button type="button" class="quiet empty" onclick={openEmpty}>Börja med en tom lista</button>
 	{/if}
 	<p class="hint" role="status">{hint}</p>
 </form>
@@ -212,9 +221,15 @@
 		cursor: default;
 	}
 
+	.empty {
+		justify-content: center;
+		width: 100%;
+		margin-top: 0.5rem;
+	}
+
 	.hint {
 		min-height: 1.4em;
-		margin-top: 0.75rem;
+		margin-top: 0.25rem;
 		font-size: 1rem;
 	}
 

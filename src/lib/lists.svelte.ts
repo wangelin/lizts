@@ -42,13 +42,15 @@ class Lists {
 	/** Senast raderade listan, så att det går att ångra. */
 	removed = $state<{ list: List; index: number }>();
 	/** Senaste ändringen i en lista, så att den går att ångra. */
-	undo = $state<{ id: string; message: string; items?: Item[]; source?: string; stays?: boolean }>();
+	undo = $state<{ id: string; message: string; items?: Item[]; title?: string; source?: string; stays?: boolean }>();
 	/** Sant om webbläsaren vägrar spara, t.ex. när lagringen är full eller avstängd. */
 	failed = $state(false);
 	/** Hur det avbockade visas. Gäller alla listor, så att det inte behöver väljas för varje nytt sms. */
 	hideDone = $state(readSetting('hideDone'));
 	doneLast = $state(readSetting('doneLast'));
 	foldDone = $state(readSetting('foldDone'));
+	/** Id på en nyss skapad tom lista, vars namn ska markeras när den öppnas. */
+	fresh?: string;
 	private asked = false;
 	/** Listorna som de såg ut när de sparades senast, för att se vad som ändrats. */
 	private saved = this.copies();
@@ -113,16 +115,20 @@ class Lists {
 		if (parsed.items.length === 0) return;
 		const items: Item[] = [];
 		merge(items, parsed, { counts: countsItems(parsed) });
-		const now = new Date();
-		const date = now.toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' });
+		return this.insert(items, source.trim(), parsed.title);
+	}
+
+	/** Skapar en tom lista att fylla på för hand. Tomma listor som aldrig användes städas bort. */
+	createEmpty() {
+		this.all = this.all.filter((list) => !isUntouched(list));
+		this.fresh = this.insert([], '');
+		return this.fresh;
+	}
+
+	private insert(items: Item[], source: string, title?: string) {
+		const created = Date.now();
 		const id = newId() + newId();
-		this.all.unshift({
-			id,
-			title: parsed.title || `Lista ${date}`,
-			created: now.getTime(),
-			source: source.trim(),
-			items
-		});
+		this.all.unshift({ id, title: title || defaultTitle(created), created, source, items });
 		this.save();
 		return id;
 	}
@@ -189,11 +195,15 @@ class Lists {
 		const parsed = parse(text);
 		if (parsed.items.length === 0 && !parsed.title) return false;
 		const before = this.snapshot(list);
+		const empty = !list.items.length;
+		// En tom lista utan eget namn tar över namnet på det som klistras in, precis som en ny.
+		const unnamed = empty && parsed.items.length > 0 && list.title === defaultTitle(list.created);
 		const { added, merged } = merge(list.items, parsed, {
 			target: group && pathOf(list.items, group.id).map((heading) => heading.text),
-			counts: countsItems(list),
-			name: list.title
+			counts: countsItems(empty ? { ...list, items: parsed.items } : list),
+			name: unnamed ? undefined : list.title
 		});
+		if (unnamed && parsed.title) list.title = parsed.title;
 		this.reveal(list, before.items);
 		if (added + merged > 1) list.source = `${list.source}\n\n${text.trim()}`.trim();
 		this.save();
@@ -336,12 +346,13 @@ class Lists {
 		const list = this.undo && this.find(this.undo.id);
 		if (!list || !this.undo?.items) return;
 		list.items = this.undo.items;
+		list.title = this.undo.title ?? list.title;
 		list.source = this.undo.source ?? '';
 		this.save();
 	}
 
 	private snapshot(list: List) {
-		return { id: list.id, items: $state.snapshot(list.items) as Item[], source: list.source };
+		return { id: list.id, items: $state.snapshot(list.items) as Item[], title: list.title, source: list.source };
 	}
 
 	remove(list: List) {
@@ -361,6 +372,13 @@ class Lists {
 }
 
 export const lists = new Lists();
+
+/** Namnet på en lista som inte fått något eget. */
+export const defaultTitle = (created: number) =>
+	`Lista ${new Date(created).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })}`;
+
+const isUntouched = (list: List) =>
+	!list.items.length && !list.source && list.sent === undefined && list.title === defaultTitle(list.created);
 
 /** Ser listan ut som saker, och inte sådant man ska göra eller komma ihåg? */
 export function countsItems(list: { title: string; items: ParsedItem[]; counts?: boolean }) {

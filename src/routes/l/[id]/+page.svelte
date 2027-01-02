@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
@@ -14,7 +15,7 @@
 	import { pastedText } from '#lib/clipboard.ts';
 	import { codeOf } from '#lib/code.ts';
 	import { encode } from '#lib/link.ts';
-	import { countsItems, isUnsent, lists, progress, type List } from '#lib/lists.svelte.ts';
+	import { countsItems, defaultTitle, isUnsent, lists, progress, type List } from '#lib/lists.svelte.ts';
 	import type { Item } from '#lib/merge.ts';
 	import Notice from '#lib/Notice.svelte';
 	import { openLink } from '#lib/open-link.ts';
@@ -30,6 +31,8 @@
 	const groups = $derived(groupsOf(list?.items ?? []));
 
 	let editing = $state(false);
+	let titleField = $state<HTMLInputElement>();
+	let sheet = $state<HTMLElement>();
 	/** Gruppen som har ett öppet fält för att lägga till. */
 	let addingTo = $state<string>();
 	let newGroup = $state<string>();
@@ -107,10 +110,33 @@
 
 	// Inklistrat var som helst på sidan slås ihop med listan. Textfälten sköter sig själva.
 	function onpaste(event: ClipboardEvent) {
-		const field = event.target instanceof HTMLInputElement && event.target.type !== 'checkbox';
-		if (!list || field) return;
+		if (!list) return;
 		const pasted = pastedText(event);
+		// I en ny lista är namnet markerat, men flera rader är det som ska stå på listan.
+		const isContent = event.target === titleField && !list.items.length && /\n|#\/d\//.test(pasted.trim());
+		const field = event.target instanceof HTMLInputElement && event.target.type !== 'checkbox';
+		if (field && !isContent) return;
 		if (openLink(pasted, (message) => (hint = message)) || lists.add(list, pasted)) event.preventDefault();
+	}
+
+	/** I en ny tom lista går det att skriva namnet direkt, eller strunta i det. */
+	function nameFirst(input: HTMLInputElement) {
+		if (untrack(() => params.id) !== lists.fresh) return;
+		lists.fresh = undefined;
+		input.focus();
+		input.select();
+	}
+
+	function onTitleKey(event: KeyboardEvent) {
+		if (event.key !== 'Enter' || event.isComposing) return;
+		if (editing) titleField?.blur();
+		else sheet?.querySelector('input')?.focus();
+	}
+
+	function keepTitle(list: List) {
+		if (list.title.trim()) return;
+		list.title = defaultTitle(list.created);
+		lists.save();
 	}
 
 	function toggleEditing() {
@@ -289,19 +315,28 @@
 
 {#if list}
 	<header>
-		{#if editing}
+		{#if editing || !list.items.length}
 			<input
 				class="edit title"
 				aria-label="Listans namn"
+				placeholder="Listans namn"
+				enterkeyhint={editing ? 'done' : 'next'}
+				autocomplete="off"
+				bind:this={titleField}
 				bind:value={list.title}
 				oninput={() => lists.save()}
+				onchange={() => keepTitle(list)}
+				onkeydown={onTitleKey}
+				{@attach nameFirst}
 			/>
 		{:else}
 			<h1 class="title">{list.title}</h1>
 		{/if}
 		<div class="status">
 			<p role="status">
-				{#if count.total && count.done === count.total}
+				{#if !count.total}
+					Listan är tom.
+				{:else if count.done === count.total}
 					Allt är avbockat.
 				{:else}
 					{count.done} av {count.total} avbockade
@@ -326,7 +361,7 @@
 	{#if editing}
 		<EditSheet {list} bind:selected bind:newGroup />
 	{:else}
-		<div class="sheet">
+		<div class="sheet" bind:this={sheet}>
 			{#each arrange(groups, isGroupShown, isGroupLast) as group (group.heading?.id ?? '')}
 				{@render section(list, group)}
 			{/each}
@@ -356,7 +391,7 @@
 			<div class="share">
 				<span>Skicka</span>
 				{#if count.done && count.done < count.total}{@render send(list, 'left', 'det som är kvar')}{/if}
-				{@render send(list, 'all', 'allt')}
+				{#if count.total}{@render send(list, 'all', 'allt')}{/if}
 				{@render send(list, 'link', 'som länk')}
 			</div>
 			{#if count.done < count.total}
