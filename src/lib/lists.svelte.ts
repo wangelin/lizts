@@ -8,6 +8,8 @@ import { describe, printOf, stamp, sync, type List, type Synced } from './sync';
 export type { List };
 
 const KEY = 'lizts';
+/** Id på den påbörjade listan, i sessionStorage så att sidan går att ladda om innan något skrivits. */
+const DRAFT = 'lizts-draft';
 /** Inställningar som gäller alla listor i den här telefonen. */
 const SETTINGS = { hideDone: 'lizts-hide-done', doneLast: 'lizts-done-last', foldDone: 'lizts-fold-done' };
 type Setting = keyof typeof SETTINGS;
@@ -37,6 +39,26 @@ function readSetting(name: Setting) {
 	}
 }
 
+/** Namnet på en lista som inte fått något eget. */
+export const defaultTitle = (created: number) =>
+	`Lista ${new Date(created).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })}`;
+
+function emptyList(id = newId() + newId()): List {
+	const created = Date.now();
+	return { id, title: defaultTitle(created), created, source: '', items: [] };
+}
+
+const isUntouched = (list: List) =>
+	!list.items.length && !list.source && list.sent === undefined && list.title === defaultTitle(list.created);
+
+function readDraft() {
+	try {
+		return sessionStorage.getItem(DRAFT) ?? undefined;
+	} catch {
+		return;
+	}
+}
+
 class Lists {
 	all = $state<List[]>(read());
 	/** Senast raderade listan, så att det går att ångra. */
@@ -49,6 +71,8 @@ class Lists {
 	hideDone = $state(readSetting('hideDone'));
 	doneLast = $state(readSetting('doneLast'));
 	foldDone = $state(readSetting('foldDone'));
+	/** Id på den senaste listan som började tom. Den sparas inte förrän något ändrats i den. */
+	private draft = $state(readDraft());
 	/** Id på en nyss skapad tom lista, vars namn ska markeras när den öppnas. */
 	fresh?: string;
 	private asked = false;
@@ -56,12 +80,24 @@ class Lists {
 	private saved = this.copies();
 
 	constructor() {
+		if (this.draft && !this.find(this.draft)) this.all.unshift(emptyList(this.draft));
 		// Håll flera öppna flikar i takt.
 		window.addEventListener('storage', (event) => {
 			if (event.key !== KEY && event.key !== null) return;
-			this.all = read();
+			const draft = this.all.filter((list) => this.isDraft(list));
+			this.all = [...draft, ...read()];
 			this.saved = this.copies();
 		});
+	}
+
+	/** Är listan påbörjad men fortfarande orörd? Då finns den bara så länge sidan är öppen. */
+	isDraft(list: List) {
+		return list.id === this.draft && isUntouched(list);
+	}
+
+	/** Alla listor utom en påbörjad som inget hänt med. */
+	get kept() {
+		return this.all.filter((list) => !this.isDraft(list));
 	}
 
 	save() {
@@ -75,7 +111,7 @@ class Lists {
 
 	/** Ber webbläsaren att inte rensa listorna av sig själv. Den får säga nej, och då finns kopian. */
 	private protect() {
-		if (this.asked || !this.all.length) return;
+		if (this.asked || !this.kept.length) return;
 		this.asked = true;
 		navigator.storage?.persist?.().catch(() => {});
 	}
@@ -89,7 +125,7 @@ class Lists {
 		this.saved = this.copies();
 		this.protect();
 		try {
-			localStorage.setItem(KEY, JSON.stringify(this.all));
+			localStorage.setItem(KEY, JSON.stringify(this.kept));
 			this.failed = false;
 		} catch {
 			this.failed = true;
@@ -115,22 +151,24 @@ class Lists {
 		if (parsed.items.length === 0) return;
 		const items: Item[] = [];
 		merge(items, parsed, { counts: countsItems(parsed) });
-		return this.insert(items, source.trim(), parsed.title);
-	}
-
-	/** Skapar en tom lista att fylla på för hand. Tomma listor som aldrig användes städas bort. */
-	createEmpty() {
-		this.all = this.all.filter((list) => !isUntouched(list));
-		this.fresh = this.insert([], '');
-		return this.fresh;
-	}
-
-	private insert(items: Item[], source: string, title?: string) {
-		const created = Date.now();
-		const id = newId() + newId();
-		this.all.unshift({ id, title: title || defaultTitle(created), created, source, items });
+		const list = emptyList();
+		this.all.unshift({ ...list, title: parsed.title || list.title, source: source.trim(), items });
 		this.save();
-		return id;
+		return list.id;
+	}
+
+	/** Börjar på en tom lista att fylla på för hand. */
+	createEmpty() {
+		const list = emptyList();
+		this.all = [list, ...this.kept];
+		this.draft = this.fresh = list.id;
+		this.undo = undefined;
+		try {
+			sessionStorage.setItem(DRAFT, list.id);
+		} catch {
+			// Då försvinner den om sidan laddas om.
+		}
+		return list.id;
 	}
 
 	/** Tar emot en lista från en länk: ny första gången, sedan kompletteras den som finns. */
@@ -358,7 +396,7 @@ class Lists {
 	remove(list: List) {
 		const index = this.all.findIndex((other) => other.id === list.id);
 		if (index < 0) return;
-		this.removed = { list: this.all[index], index };
+		if (!this.isDraft(list)) this.removed = { list: this.all[index], index };
 		this.all.splice(index, 1);
 		this.save();
 	}
@@ -372,13 +410,6 @@ class Lists {
 }
 
 export const lists = new Lists();
-
-/** Namnet på en lista som inte fått något eget. */
-export const defaultTitle = (created: number) =>
-	`Lista ${new Date(created).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })}`;
-
-const isUntouched = (list: List) =>
-	!list.items.length && !list.source && list.sent === undefined && list.title === defaultTitle(list.created);
 
 /** Ser listan ut som saker, och inte sådant man ska göra eller komma ihåg? */
 export function countsItems(list: { title: string; items: ParsedItem[]; counts?: boolean }) {

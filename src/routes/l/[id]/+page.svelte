@@ -25,6 +25,8 @@
 	let { params }: PageProps = $props();
 
 	const list = $derived(lists.find(params.id));
+	/** En ny lista som inget hänt med, och som därför inte är sparad. */
+	const draft = $derived(!!list && lists.isDraft(list));
 	const count = $derived(list ? progress(list) : { done: 0, total: 0 });
 	const counts = $derived(!!list && countsItems(list));
 	const sortable = $derived(!!list && canSort(list.items));
@@ -305,8 +307,8 @@
 <svelte:window {onpaste} />
 
 <nav>
-	<a class="quiet" href={resolve('/')}>← Alla listor</a>
-	{#if list}
+	<a class="quiet" href={resolve('/')}>{draft ? 'Avbryt' : '← Alla listor'}</a>
+	{#if list && (editing || !draft)}
 		<button class="quiet" onclick={toggleEditing}>
 			{editing ? 'Klar' : 'Ändra'}
 		</button>
@@ -334,7 +336,9 @@
 		{/if}
 		<div class="status">
 			<p role="status">
-				{#if !count.total}
+				{#if draft}
+					Listan sparas när du börjar skriva.
+				{:else if !count.total}
 					Listan är tom.
 				{:else if count.done === count.total}
 					Allt är avbockat.
@@ -388,12 +392,14 @@
 
 	<footer>
 		{#if !editing}
-			<div class="share">
-				<span>Skicka</span>
-				{#if count.done && count.done < count.total}{@render send(list, 'left', 'det som är kvar')}{/if}
-				{#if count.total}{@render send(list, 'all', 'allt')}{/if}
-				{@render send(list, 'link', 'som länk')}
-			</div>
+			{#if !draft}
+				<div class="share">
+					<span>Skicka</span>
+					{#if count.done && count.done < count.total}{@render send(list, 'left', 'det som är kvar')}{/if}
+					{#if count.total}{@render send(list, 'all', 'allt')}{/if}
+					{@render send(list, 'link', 'som länk')}
+				</div>
+			{/if}
 			{#if count.done < count.total}
 				<button class="quiet" onclick={() => lists.setAll(list, true)}>Markera alla</button>
 			{/if}

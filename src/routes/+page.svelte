@@ -54,7 +54,7 @@
 	}
 
 	async function backup() {
-		const file = backupFile($state.snapshot(lists.all) as List[]);
+		const file = backupFile($state.snapshot(lists.kept) as List[]);
 		backupHint = '';
 		// På mobil väljer man var filen ska sparas i delningsmenyn, på dator laddas den ner.
 		if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
@@ -137,11 +137,11 @@
 	{/if}
 </div>
 
-{#if lists.all.length}
+{#if lists.kept.length}
 	<section>
 		<h2>Dina listor</h2>
 		<ul>
-			{#each lists.all as list (list.id)}
+			{#each lists.kept as list (list.id)}
 				{const { done, total } = $derived(progress(list))}
 				<li>
 					<a href={resolve('/l/[id]', { id: list.id })}>
@@ -166,7 +166,7 @@
 
 <Settings>
 	<div class="backup">
-		{#if lists.all.length}
+		{#if lists.kept.length}
 			<button class="quiet" onclick={backup}>Säkerhetskopiera alla</button>
 		{/if}
 		<label class="quiet restore">

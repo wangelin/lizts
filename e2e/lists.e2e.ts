@@ -22,7 +22,7 @@ test('en tom lista går att namnge och fylla på', async ({ phone }) => {
 	await phone.button('Börja med en tom lista').click();
 	await expect(title).toBeFocused();
 	await expect(title).toHaveValue(/^Lista \d/);
-	await phone.says('Listan är tom.');
+	await phone.says('Listan sparas när du börjar skriva.');
 	// Det föreslagna namnet är markerat, så det räcker att skriva.
 	await phone.page.keyboard.type('Semester');
 	await phone.page.keyboard.press('Enter');
@@ -39,23 +39,47 @@ test('en tom lista går att namnge och fylla på', async ({ phone }) => {
 	await phone.shows(['Pass', 'Solkräm']);
 });
 
-test('tomma listor som aldrig användes samlas inte på hög', async ({ phone }) => {
+test('en tom lista sparas först när något ändras', async ({ phone }) => {
 	const title = phone.page.getByLabel('Listans namn');
-	await phone.button('Börja med en tom lista').click();
-	await title.fill('Jul');
-	await phone.home();
-	for (let i = 0; i < 3; i++) {
+	const titles = async () => (await phone.stored()).map((list) => list.title);
+	const cancel = phone.page.getByRole('link', { name: 'Avbryt' });
+	const start = async () => {
 		await phone.button('Börja med en tom lista').click();
 		await expect(title).toHaveValue(/^Lista \d/);
-		await phone.home();
-	}
-	expect((await phone.stored()).map((list) => list.title)).toEqual([expect.stringMatching(/^Lista \d/), 'Jul']);
-	// Utan namn får listan tillbaka det den hade.
-	await phone.page.getByRole('link', { name: /^Lista \d/ }).click();
-	await expect(title).not.toBeFocused();
+	};
+	await start();
+	await phone.says('Listan sparas när du börjar skriva.');
+	expect(await titles()).toEqual([]);
+	// Den tål en omladdning, men sparas inte för det.
+	await phone.page.reload();
+	await expect(title).toHaveValue(/^Lista \d/);
+	await cancel.click();
+	await expect(phone.button('Börja med en tom lista')).toBeVisible();
+	await expect(phone.page.getByText('Dina listor')).toHaveCount(0);
+	expect(await titles()).toEqual([]);
+
+	// Ett namn räcker för att den ska sparas, men inte om det tas bort igen.
+	await start();
+	await title.fill('Jul');
+	await expect(cancel).toHaveCount(0);
+	expect(await titles()).toEqual(['Jul']);
 	await title.fill('');
 	await title.blur();
 	await expect(title).toHaveValue(/^Lista \d/);
+	await expect(cancel).toBeVisible();
+	expect(await titles()).toEqual([]);
+
+	// Samma sak om en lista sparas i en annan flik medan den nya är öppen.
+	const other = await phone.page.context().newPage();
+	await other.goto(phone.url);
+	await other.getByRole('textbox').fill('mjölk');
+	await other.getByRole('button', { name: 'Gör en lista' }).click();
+	await expect(other.getByText('Mjölk', { exact: true })).toBeVisible();
+	await phone.add('pass');
+	await phone.shows(['Pass']);
+	await phone.page.reload();
+	await phone.shows(['Pass']);
+	expect(await titles()).toHaveLength(2);
 });
 
 test('det som klistras in i en tom lista blir som i en ny', async ({ phone }) => {
